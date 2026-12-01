@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Amazing Luogu
 // @namespace    https://zym2013.dpdns.org/
-// @version      1.6.4
+// @version      1.6.5
 // @description  Amazing Luogu with Chat Markdown, Problem Colors, Cover Removal, Problem Jumper, and More!
 // @tag          洛谷,Luogu,洛谷美化,LuoguBeautification
 // @author       zhangyimin12345&yangrenrui
@@ -1226,6 +1226,36 @@ if (
 ) {
 	Notificationaaaaaaa = NotificationCache;
 }
+let AML_autoNotificationOpened = false;
+function autoOpenLatestUnreadNotification(sortedResult) {
+	if (AML_autoNotificationOpened) return;
+	if (!Array.isArray(sortedResult) || sortedResult.length === 0) return;
+	const unread = sortedResult.filter(
+		(n) => !GM_getValue("AML_notification_read_" + n.id, false),
+	);
+	if (unread.length === 0) return;
+	AML_autoNotificationOpened = true;
+	unread.forEach((n) =>
+		document.dispatchEvent(
+			new CustomEvent("AML_notification_read", { detail: { id: n.id } }),
+		),
+	);
+	document
+		.querySelectorAll("#aml-notification-list .aml-notification-item")
+		.forEach((el) => el.classList.remove("unread"));
+	document.querySelectorAll("#aml-notification-btn").forEach((btn) => {
+		btn.children[0]?.classList.remove(
+			"animate__animated",
+			"animate__infinite",
+			"animate__swing",
+		);
+	});
+	const badge = document.getElementById("aml-notification-badge");
+	if (badge) badge.style.display = "none";
+	document
+		.querySelector("#aml-notification-list .aml-notification-item")
+		?.click();
+}
 function getNotification() {
 	if (Notificationaaaaaaa) {
 		let result__ = Notificationaaaaaaa;
@@ -1310,8 +1340,9 @@ function getNotification() {
 				console.error(e);
 			}
 		});
-	} else {
-		GM_xmlhttpRequest({
+			autoOpenLatestUnreadNotification(sortedResult);
+		} else {
+			GM_xmlhttpRequest({
 			method: "GET",
 			url: "https://amlg.top/Amazing-Luogu/notification.json",
 			timeout: 10000,
@@ -1406,6 +1437,7 @@ function getNotification() {
 								console.error(e);
 							}
 						});
+						autoOpenLatestUnreadNotification(sortedResult);
 					} else {
 						console.error("返回的数据不是数组格式：", result__);
 					}
