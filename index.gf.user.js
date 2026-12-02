@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Amazing Luogu
 // @namespace    https://zym2013.dpdns.org/
-// @version      1.6.5
+// @version      1.6.6
 // @description  Amazing Luogu with Chat Markdown, Problem Colors, Cover Removal, Problem Jumper, and More!
 // @tag          洛谷,Luogu,洛谷美化,LuoguBeautification
 // @author       zhangyimin12345&yangrenrui
@@ -1220,13 +1220,66 @@ window.getCurrentUserId = getCurrentUserId;
 unsafeWindow.getCurrentUserId = getCurrentUserId;
 let NotificationCache = GM_getValue("AML_notification_cache", null);
 let NotificationCacheTime = GM_getValue("AML_notification_cache_time", 0);
+const NOTIFICATION_URLS = [
+	"https://amlg.top/Amazing-Luogu/notification.json",
+	"https://cdn.jsdmirror.cn/gh/Snow-Domain-Smart-Fox/Amazing-Luogu@main/notification.json",
+	"https://raw.githubusercontent.com/Snow-Domain-Smart-Fox/Amazing-Luogu/main/notification.json",
+];
+const NOTIFICATION_CACHE_VERSION_KEY = "notification_update_4";
+const NotificationCacheVersion = GM_getValue(
+	NOTIFICATION_CACHE_VERSION_KEY,
+	false,
+);
 if (
 	NotificationCache &&
+	NotificationCacheVersion &&
 	Date.now() - NotificationCacheTime < 24 * 60 * 60 * 1000
 ) {
 	Notificationaaaaaaa = NotificationCache;
 }
+unsafeWindow.amlResetNotification = (id) => {
+	GM_setValue("AML_notification_read_" + id, false);
+	location.reload();
+};
 let AML_autoNotificationOpened = false;
+let AML_notificationRetried = false;
+function notificationRetryOrFail(message) {
+	if (!AML_notificationRetried) {
+		AML_notificationRetried = true;
+		notificationFallback("通知加载失败，正在重试…");
+		setTimeout(getNotification, 1500);
+		return;
+	}
+	notificationFallback(message);
+}
+function openNotificationModal(notification) {
+	const tmp = document.createElement("div");
+	tmp.innerHTML = marked.parse(notification.content);
+	renderMathInElement(tmp, {
+		delimiters: [
+			{ left: "$$", right: "$$", display: true },
+			{ left: "$", right: "$", display: false },
+		],
+		strict: false,
+		escape: false,
+		preProcess: (math) => {
+			let processed = math.replace(/\\(\r?\n)/g, "\\\\$1");
+			return processed;
+		},
+	});
+	const header = document.getElementById("aml-modal-header");
+	const body = document.getElementById("aml-modal-body");
+	const time = document.getElementById("aml-modal-time");
+	const modal = document.getElementById("aml-notification-modal");
+	if (!header || !body || !time || !modal) return;
+	header.innerHTML =
+		"<h4>" +
+		notification.title +
+		'</h4><button id="aml-close-modal" onclick="document.getElementById(\'aml-notification-modal\').classList.toggle(\'show\');" class="aml-header-btn"><svg class="svg-inline--fa fa-xmark" data-prefix="fas" data-icon="xmark" role="img" viewBox="0 0 384 512" aria-hidden="true" data-fa-i2svg=""><path fill="currentColor" d="M55.1 73.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3L147.2 256 9.9 393.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L192.5 301.3 329.9 438.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L237.8 256 375.1 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L192.5 210.7 55.1 73.4z"></path></svg></button>';
+	body.innerHTML = tmp.innerHTML;
+	time.innerHTML = notification.time;
+	modal.classList.add("show");
+}
 function autoOpenLatestUnreadNotification(sortedResult) {
 	if (AML_autoNotificationOpened) return;
 	if (!Array.isArray(sortedResult) || sortedResult.length === 0) return;
@@ -1235,30 +1288,68 @@ function autoOpenLatestUnreadNotification(sortedResult) {
 	);
 	if (unread.length === 0) return;
 	AML_autoNotificationOpened = true;
-	unread.forEach((n) =>
-		document.dispatchEvent(
-			new CustomEvent("AML_notification_read", { detail: { id: n.id } }),
-		),
-	);
-	document
-		.querySelectorAll("#aml-notification-list .aml-notification-item")
-		.forEach((el) => el.classList.remove("unread"));
-	document.querySelectorAll("#aml-notification-btn").forEach((btn) => {
-		btn.children[0]?.classList.remove(
-			"animate__animated",
-			"animate__infinite",
-			"animate__swing",
+	openNotificationModal(unread[0]);
+	markNotificationsReadWhenVisible(unread.map((n) => n.id));
+}
+function markNotificationsReadWhenVisible(ids) {
+	const modal = document.getElementById("aml-notification-modal");
+	if (!modal || ids.length === 0) return;
+	const finish = () => {
+		ids.forEach((id) =>
+			document.dispatchEvent(
+				new CustomEvent("AML_notification_read", { detail: { id } }),
+			),
 		);
+		document
+			.querySelectorAll("#aml-notification-list .aml-notification-item")
+			.forEach((el) => el.classList.remove("unread"));
+		document.querySelectorAll("#aml-notification-btn").forEach((btn) => {
+			btn.children[0]?.classList.remove(
+				"animate__animated",
+				"animate__infinite",
+				"animate__swing",
+			);
+		});
+		const badge = document.getElementById("aml-notification-badge");
+		if (badge) badge.style.display = "none";
+	};
+	const visible = () =>
+		modal.classList.contains("show") && modal.getClientRects().length > 0;
+	if (visible()) {
+		finish();
+		return;
+	}
+	const panel = document.querySelector(".searchAnywhere");
+	if (!panel) return;
+	const observer = new MutationObserver(() => {
+		if (visible()) {
+			observer.disconnect();
+			finish();
+		}
 	});
-	const badge = document.getElementById("aml-notification-badge");
-	if (badge) badge.style.display = "none";
-	document
-		.querySelector("#aml-notification-list .aml-notification-item")
-		?.click();
+	observer.observe(panel, { attributes: true, attributeFilter: ["style", "class"] });
+	observer.observe(modal, { attributes: true, attributeFilter: ["class"] });
+}
+function notificationFallback(message) {
+	const d = document.getElementById("aml-notification-list");
+	if (d) {
+		d.innerHTML = `<div style="text-align:center;padding:20px;color:#64748b;">${message}</div>`;
+	}
+}
+function normalizeNotifications(data) {
+	if (typeof data === "string") {
+		try {
+			data = JSON.parse(data);
+		} catch (e) {
+			return null;
+		}
+	}
+	return Array.isArray(data) ? data : null;
 }
 function getNotification() {
-	if (Notificationaaaaaaa) {
-		let result__ = Notificationaaaaaaa;
+	const cachedResult = normalizeNotifications(Notificationaaaaaaa);
+	if (cachedResult) {
+		let result__ = cachedResult;
 		console.debug(result__);
 		const sortedResult = result__.sort((a, b) => b.id - a.id);
 		let inner = "";
@@ -1342,17 +1433,30 @@ function getNotification() {
 		});
 			autoOpenLatestUnreadNotification(sortedResult);
 		} else {
-			GM_xmlhttpRequest({
+			requestNotifications(0);
+		}
+	}
+	function requestNotifications(index) {
+		if (index >= NOTIFICATION_URLS.length) {
+			notificationRetryOrFail("通知加载失败，请检查网络后刷新页面重试");
+			return;
+		}
+		const url = NOTIFICATION_URLS[index];
+		const next = () => requestNotifications(index + 1);
+		GM_xmlhttpRequest({
 			method: "GET",
-			url: "https://amlg.top/Amazing-Luogu/notification.json",
+			url: url,
 			timeout: 10000,
 			responseType: "json",
 			onload: function (response) {
 				if (response.status >= 200 && response.status < 300) {
-					const result__ = response.response;
-					Notificationaaaaaaa = result__;
-					GM_setValue("AML_notification_cache", result__);
-					GM_setValue("AML_notification_cache_time", Date.now());
+					const result__ = normalizeNotifications(response.response);
+					if (result__) {
+						Notificationaaaaaaa = result__;
+						GM_setValue("AML_notification_cache", result__);
+						GM_setValue("AML_notification_cache_time", Date.now());
+						GM_setValue(NOTIFICATION_CACHE_VERSION_KEY, true);
+					}
 					console.debug("数据获取成功：", result__);
 					if (Array.isArray(result__)) {
 						const sortedResult = result__.sort((a, b) => b.id - a.id);
@@ -1440,23 +1544,41 @@ function getNotification() {
 						autoOpenLatestUnreadNotification(sortedResult);
 					} else {
 						console.error("返回的数据不是数组格式：", result__);
+						next();
 					}
 				} else {
-					console.error("请求返回错误状态码：", response.status);
+					console.error("请求返回错误状态码：", response.status, url);
+					next();
 				}
 			},
 			onerror: function (error) {
-				console.error("请求失败：", error);
+				console.error("请求失败：", error, url);
+				next();
 			},
 			ontimeout: function () {
-				console.error("请求超时");
+				console.error("请求超时：", url);
+				next();
 			},
 		});
 	}
-}
 document.addEventListener("AML_notification_read", function (e) {
 	GM_setValue("AML_notification_read_" + e.detail.id, true);
 });
+(function preloadNotifications() {
+	let tries = 0;
+	const tick = () => {
+		if (document.getElementById("aml-notification-list")) {
+			getNotification();
+			return;
+		}
+		if (++tries < 40) setTimeout(tick, 150);
+	};
+	if (document.readyState === "loading") {
+		document.addEventListener("DOMContentLoaded", () => setTimeout(tick, 0));
+	} else {
+		setTimeout(tick, 0);
+	}
+})();
 unsafeWindow.gotolink = function (link) {
 	window.location.href = link.trim();
 };
@@ -12952,12 +13074,31 @@ ${problemText}
 									searchname();
 								}
 							});
-						try {
-							unsafeWindow.$("#container").highcharts().reflow();
-							unsafeWindow.$("#container2").highcharts().reflow();
-						} catch (e) {
-							console.error("Highcharts reflow error:", e);
-						}
+						const reflowCharts = () => {
+							let pending = 0;
+							["#container", "#container2"].forEach((sel) => {
+								const el = unsafeWindow.$(sel)[0];
+								if (!el) return;
+								const chart = unsafeWindow.$(el).highcharts();
+								if (chart && typeof chart.reflow === "function") {
+									chart.reflow();
+								} else {
+									pending++;
+								}
+							});
+							return pending;
+						};
+						let reflowTries = 0;
+						const tryReflow = () => {
+							try {
+								if (reflowCharts() > 0 && ++reflowTries < 10) {
+									setTimeout(tryReflow, 300);
+								}
+							} catch (e) {
+								console.error("Highcharts reflow error:", e);
+							}
+						};
+						tryReflow();
 					})();
 				} catch (e) {
 					console.debug(e);
@@ -13025,14 +13166,15 @@ ${problemText}
 					let isCooldown = false;
 					let noMoreContent = false;
 					const clickExpand = () => {
+						if (noMoreContent || isCooldown) return;
+						const moreBtn = unsafeWindow.$("#feed-more")[0];
+						const feed = unsafeWindow.$feed && unsafeWindow.$feed[0];
+						if (!moreBtn || !feed) return;
 						if (
-							noMoreContent ||
-							isCooldown ||
-							unsafeWindow.$("#feed-more")[0].style.display == "none" ||
+							moreBtn.style.display == "none" ||
 							unsafeWindow.feedMode == "all" ||
-							unsafeWindow.$("#feed-more")[0].textContent.trim() !=
-							"点击查看更多..." ||
-							unsafeWindow.$feed[0].childElementCount == 0
+							moreBtn.textContent.trim() != "点击查看更多..." ||
+							feed.childElementCount == 0
 						) {
 							return;
 						}
