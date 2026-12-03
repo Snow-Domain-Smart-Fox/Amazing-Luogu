@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Amazing Luogu
 // @namespace    https://zym2013.dpdns.org/
-// @version      1.6.6
+// @version      1.6.7
 // @description  Amazing Luogu with Chat Markdown, Problem Colors, Cover Removal, Problem Jumper, and More!
 // @tag          洛谷,Luogu,洛谷美化,LuoguBeautification
 // @author       zhangyimin12345&yangrenrui
@@ -2306,6 +2306,7 @@ async function all() {
 				captchaAutofill: GM_getValue("amlCaptchaAutofill", false),
 				problemJumper: GM_getValue("amlProblemJumper", true),
 				saveStationJumper: GM_getValue("amlSaveStationJumper", true),
+				saveStationInline: GM_getValue("amlSaveStationInline", true),
 				codeFolding: GM_getValue("amlCodeFolding", true),
 				problemBackgroundFoldEnabled: GM_getValue(
 					"amlProblemBackgroundFoldEnabled",
@@ -2511,6 +2512,7 @@ async function all() {
 				captchaAutofill: "amlCaptchaAutofill",
 				problemJumper: "amlProblemJumper",
 				saveStationJumper: "amlSaveStationJumper",
+				saveStationInline: "amlSaveStationInline",
 				captchaOCREndpoint: "amlCaptchaOCREndpoint",
 				vscodePort: "amlVscodePort",
 				discussListLength: "amlDiscussListLength",
@@ -2875,6 +2877,13 @@ async function all() {
 					desc: "自动跳转至保存站",
 					tag: "功能",
 					status: "stable",
+				},
+				{
+					key: "saveStationInline",
+					label: "保存站直接显示",
+					desc: "文章或公开云剪贴板被拦截时，直接在当前页面展开正文（内容来自洛谷保存站），无需跳转。私密剪贴板无法获取；保存站未收录时会自动触发保存并等待约 10 秒",
+					tag: "阅读",
+					status: "beta",
 				},
 				{
 					key: "customStyleEnabled",
@@ -12346,86 +12355,127 @@ ${problemText}
 			}
 			if (currentAMLSettings.problemColors) {
 				try {
-					async function color() {
-						let lastUpdate = GM_getValue("AMLG_PROBLEM_COLORS_LAST_UPDATE", 0);
-						console.debug("lastUpdate:", lastUpdate);
-						if (Date.now() - lastUpdate > 31 * 24 * 60 * 60 * 1000) {
-							console.debug("需要更新问题颜色");
-							GM_xmlhttpRequest({
-								method: "GET",
-								url: "https://problems.amlg.top/api/all",
-								timeout: 200000,
-								onload: function (response) {
-									console.debug("✅ 请求成功");
-									console.debug("状态码：", response.status);
-									console.debug("返回数据：", response.responseText);
-									try {
-										const data = JSON.parse(response.responseText);
-										if (Array.isArray(data)) {
-											GM_setValue("AMLG_PROBLEM_COLORS", data);
-											GM_setValue("AMLG_PROBLEM_COLORS_LAST_UPDATE", Date.now());
-										}
-										console.debug("解析后的JSON数据：", data);
-									} catch (e) {
-										console.debug("数据不是标准JSON格式", e);
-									}
-								},
-								onerror: function (error) {
-									console.error("❌ 请求失败：", error);
-								},
-								ontimeout: function () {
-									console.error("⏱️ 请求超时");
-								},
-							});
-						}
-					}
-					color();
-				} catch (e) {
-					console.debug(e);
-				}
-			}
-			if (currentAMLSettings.problemColors) {
-				try {
-					console.debug(Date.now(), "Starting to set up problem color map...");
-					const CACHE_TTL = 30 * 24 * 60 * 60 * 1000;
-					const CACHE_KEY = "AMLG_PROBLEM_COLORS_CACHED";
-					const cachedData = GM_getValue(CACHE_KEY, {
-						expireTime: 0,
-						colorEntries: [],
-						version: "0.9.6",
-					});
-					let problemColorMap;
-					if (
-						cachedData &&
-						Date.now() < cachedData.expireTime &&
-						cachedData.colorEntries.length != 0 &&
-						cachedData.version == "0.9.6"
-					) {
-						problemColorMap = new Map(cachedData.colorEntries);
-						console.debug(
-							Date.now(),
-							"Using cached problem color map (valid for 30d)",
-						);
-					} else {
-						const rawColors = GM_getValue("AMLG_PROBLEM_COLORS", []);
-						const colorEntries = rawColors
+					// 配色数据层：数据源与应用必须解耦。
+					// 旧实现的问题是「先建 map、再拉数据」，导致永远落后一个周期，
+					// 且 CACHE_KEY 里写死 version 导致数据更新后老用户无法刷新。
+					const COLOR_DATA_KEY = "AMLG_PROBLEM_COLORS";
+					const COLOR_TIME_KEY = "AMLG_PROBLEM_COLORS_LAST_UPDATE";
+					const COLOR_CACHE_KEY = "AMLG_PROBLEM_COLORS_CACHED";
+					// 数据格式版本：仅当解析/存储结构变化时才需要提升，数据本身更新不依赖它
+					const COLOR_SCHEMA_VERSION = "1.0.0";
+					// 数据新鲜度：超过该时间则后台刷新一次
+					const COLOR_REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
+					const COLOR_API = "https://problems.amlg.top/api/all";
+
+					let problemColorMap = new Map();
+					let colorMapReady = false;
+					const pendingLinks = new Set();
+					let refreshInFlight = false;
+
+					const buildMap = (raw) => {
+						const entries = (Array.isArray(raw) ? raw : [])
 							.filter((p) => p && p.id)
 							.map((p) => {
 								const d = Number(p.difficulty);
 								return [p.id, Number.isFinite(d) ? d : 0];
 							});
-						problemColorMap = new Map(colorEntries);
-						GM_setValue(CACHE_KEY, {
-							colorEntries: colorEntries,
-							expireTime: Date.now() + CACHE_TTL,
-							createTime: Date.now(),
-							version: "0.9.6",
+						return new Map(entries);
+					};
+
+					// 用当前内存数据给所有等待中的链接上色
+					const flushPending = () => {
+						const links = Array.from(pendingLinks);
+						pendingLinks.clear();
+						links.forEach((el) => {
+							try {
+								colorizeProblemLink(el);
+							} catch (e) {}
 						});
-						console.debug(
-							Date.now(),
-							"Problem color map set up & cached for 30 days.",
-						);
+					};
+
+					const applyData = (raw, persistCache) => {
+						problemColorMap = buildMap(raw);
+						colorMapReady = problemColorMap.size > 0;
+						if (persistCache && colorMapReady) {
+							// 缓存整体替换，并带上 schema 版本与条数校验
+							GM_setValue(COLOR_CACHE_KEY, {
+								schema: COLOR_SCHEMA_VERSION,
+								count: problemColorMap.size,
+								data: Array.from(problemColorMap.entries()),
+								createTime: Date.now(),
+							});
+						}
+						flushPending();
+					};
+
+					const loadFromStorage = () => {
+						// 1) 优先用已固化的 map 缓存（启动快）
+						const cached = GM_getValue(COLOR_CACHE_KEY, null);
+						if (
+							cached &&
+							cached.schema === COLOR_SCHEMA_VERSION &&
+							Array.isArray(cached.data) &&
+							cached.data.length > 0
+						) {
+							problemColorMap = new Map(cached.data);
+							colorMapReady = true;
+							return true;
+						}
+						// 2) 回退到原始数据
+						const raw = GM_getValue(COLOR_DATA_KEY, []);
+						if (Array.isArray(raw) && raw.length > 0) {
+							applyData(raw, true);
+							return true;
+						}
+						return false;
+					};
+
+					const refreshColors = () => {
+						if (refreshInFlight) return;
+						refreshInFlight = true;
+						try {
+							GM_xmlhttpRequest({
+								method: "GET",
+								url: COLOR_API,
+								timeout: 200000,
+								onload: function (response) {
+									refreshInFlight = false;
+									if (response.status < 200 || response.status >= 300) return;
+									try {
+										const data = JSON.parse(response.responseText);
+										if (!Array.isArray(data) || data.length === 0) return;
+										GM_setValue(COLOR_DATA_KEY, data);
+										GM_setValue(COLOR_TIME_KEY, Date.now());
+										// 关键：直接应用到内存并重绘，不再等下个周期
+										applyData(data, true);
+										console.debug(
+											"[AML 配色] 已更新",
+											data.length,
+											"条题目难度",
+										);
+									} catch (e) {
+										console.debug("[AML 配色] 解析失败", e);
+									}
+								},
+								onerror: function () {
+									refreshInFlight = false;
+								},
+								ontimeout: function () {
+									refreshInFlight = false;
+								},
+							});
+						} catch (e) {
+							refreshInFlight = false;
+						}
+					};
+
+					// 启动：先同步读本地，再决定是否后台刷新
+					const hasLocal = loadFromStorage();
+					const lastUpdate = Number(GM_getValue(COLOR_TIME_KEY, 0)) || 0;
+					if (!hasLocal || Date.now() - lastUpdate > COLOR_REFRESH_MS) {
+						refreshColors();
 					}
+
 					function formatDifficultyColor(difficulty) {
 						const d = Number(difficulty);
 						const isDark = document.documentElement.classList.contains("al-dark");
@@ -12436,12 +12486,12 @@ ${problemText}
 						if (!rank) return null;
 						return isDark ? rank.dark : rank.color;
 					}
-					async function getProblemColor(problemPid, isPriority = false) {
-						if (problemColorMap.has(problemPid)) {
-							return formatDifficultyColor(problemColorMap.get(problemPid));
-						}
-						return null;
+
+					async function getProblemColor(problemPid) {
+						if (!problemColorMap.has(problemPid)) return null;
+						return formatDifficultyColor(problemColorMap.get(problemPid));
 					}
+
 					function isValidProblemPid(pid) {
 						if (pid.startsWith("UVA")) return true;
 						if (pid.startsWith("T")) return false;
@@ -12452,15 +12502,20 @@ ${problemText}
 						return true;
 					}
 					async function colorizeProblemLink(linkElement) {
+						if (!linkElement || !linkElement.href) return;
 						let pid = linkElement.href.split("/").pop();
-						let isPriority = false;
 						if (pid.includes("?forum=")) {
 							pid = pid.split("=").pop();
-							isPriority = true;
 						}
 						pid = pid.split("?")[0];
 						pid = pid.split("=").pop();
 						if (!isValidProblemPid(pid)) return;
+						// 数据尚未就绪（首次安装 / 后台刷新中）先入队，等数据到达后统一重绘，
+						// 避免早期渲染的链接永久停留在无色状态。
+						if (!colorMapReady) {
+							pendingLinks.add(linkElement);
+							return;
+						}
 						if (linkElement.innerText.startsWith(pid)) {
 							const firstChild = linkElement.children[0];
 							if (
@@ -12468,7 +12523,7 @@ ${problemText}
 								firstChild.matches("span.pid") &&
 								firstChild.innerText === pid
 							) {
-								const color = await getProblemColor(pid, isPriority);
+								const color = await getProblemColor(pid);
 								if (!color) return;
 								firstChild.style.color = color;
 								firstChild.style.fontWeight = "bold";
@@ -12477,11 +12532,11 @@ ${problemText}
 								firstChild.tagName === "B" &&
 								firstChild.innerText === pid
 							) {
-								const color = await getProblemColor(pid, isPriority);
+								const color = await getProblemColor(pid);
 								if (!color) return;
 								firstChild.style.color = color;
 							} else {
-								const color = await getProblemColor(pid, isPriority);
+								const color = await getProblemColor(pid);
 								if (!color) return;
 								const innerHTML = linkElement.innerHTML;
 								linkElement.innerHTML = innerHTML.replace(
@@ -12705,9 +12760,386 @@ ${problemText}
 					console.debug(e);
 				}
 			}
+			GM_addStyle(`
+				.aml-save-inline-shell {
+					position: relative;
+					z-index: 50;
+					max-width: 1100px;
+					margin: 24px auto;
+					padding: 0 16px;
+					box-sizing: border-box;
+				}
+				.aml-save-inline {
+					background: #fff;
+					border: 1px solid #e2e8f0;
+					border-radius: 12px;
+					box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
+					overflow: hidden;
+					font-family: LXGW WenKai Screen, sans-serif;
+				}
+				.aml-save-inline-head {
+					display: flex;
+					align-items: center;
+					justify-content: space-between;
+					gap: 12px;
+					padding: 12px 16px;
+					background: #f8fafc;
+					border-bottom: 1px solid #e2e8f0;
+					flex-wrap: wrap;
+				}
+				.aml-save-inline-meta {
+					display: flex;
+					align-items: center;
+					gap: 8px;
+					min-width: 0;
+				}
+				.aml-save-inline-badge {
+					flex-shrink: 0;
+					font-size: 12px;
+					font-weight: 700;
+					padding: 2px 8px;
+					border-radius: 999px;
+					color: #fff;
+					background: linear-gradient(135deg, #6366f1, #8b5cf6);
+				}
+				.aml-save-inline-title {
+					font-size: 14px;
+					color: #334155;
+					font-weight: 600;
+					overflow: hidden;
+					text-overflow: ellipsis;
+					white-space: nowrap;
+				}
+				.aml-save-inline-actions {
+					display: flex;
+					gap: 8px;
+					flex-shrink: 0;
+				}
+				.aml-save-inline-btn {
+					font-size: 13px;
+					padding: 5px 12px;
+					border-radius: 6px;
+					border: 1px solid #cbd5e1;
+					background: #fff;
+					color: #334155;
+					cursor: pointer;
+					transition: all 0.2s ease;
+				}
+				.aml-save-inline-btn:hover {
+					border-color: #6366f1;
+					color: #4f46e5;
+					background: #eef2ff;
+				}
+				.aml-save-inline-body {
+					padding: 20px 24px;
+					color: #1e293b;
+					line-height: 1.75;
+					font-size: 15px;
+					overflow-wrap: break-word;
+					max-height: 80vh;
+					overflow-y: auto;
+				}
+				.aml-save-inline-body img { max-width: 100%; height: auto; }
+				.aml-save-inline-body pre {
+					background: #f8fafc !important;
+					border: 1px solid #e2e8f0;
+					border-radius: 8px;
+					padding: 12px;
+					overflow-x: auto;
+				}
+				.aml-save-inline-loading,
+				.aml-save-inline-fail {
+					display: flex;
+					align-items: center;
+					gap: 10px;
+					padding: 24px;
+					background: #fff;
+					border: 1px solid #e2e8f0;
+					border-radius: 12px;
+					color: #64748b;
+					font-size: 14px;
+					flex-wrap: wrap;
+				}
+				.aml-save-inline-fail { flex-direction: column; align-items: flex-start; }
+				.aml-save-inline-fail-hint { font-size: 13px; color: #94a3b8; }
+				.aml-save-inline-empty { color: #94a3b8; font-style: italic; }
+				html.al-dark .aml-save-inline {
+					background: #1f242e !important;
+					border-color: #333b4a !important;
+					box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5) !important;
+				}
+				html.al-dark .aml-save-inline-head {
+					background: #232833 !important;
+					border-bottom-color: #333b4a !important;
+				}
+				html.al-dark .aml-save-inline-title { color: #e5e9f0 !important; }
+				html.al-dark .aml-save-inline-body { color: #c8d0dc !important; }
+				html.al-dark .aml-save-inline-body pre {
+					background: #161a21 !important;
+					border-color: #333b4a !important;
+				}
+				html.al-dark .aml-save-inline-btn {
+					background: #2a303c !important;
+					border-color: #3a4353 !important;
+					color: #c8d0dc !important;
+				}
+				html.al-dark .aml-save-inline-btn:hover {
+					border-color: #6366f1 !important;
+					background: #333a48 !important;
+				}
+				html.al-dark .aml-save-inline-loading,
+				html.al-dark .aml-save-inline-fail {
+					background: #1f242e !important;
+					border-color: #333b4a !important;
+					color: #9aa4b2 !important;
+				}
+			`);
+			// ===== 保存站直接显示：文章 / 公开云剪贴板免跳转展开 =====
+			// 接口来源：api.luogu.me 公开只读接口，CORS 为 *，匿名可用。
+			// 未收录时可通过 workflow 匿名触发抓取，约 5s 入库后即可读取。
+			// 已知限制：private 剪贴板保存站拿不到（抓取端为匿名身份），会降级为跳转链接。
+			if (currentAMLSettings.saveStationInline) {
+				try {
+					const AML_SAVE_API = "https://api.luogu.me";
+					const AML_SAVE_TIMEOUT = 10000;
+					const AML_SAVE_POLL_MS = 2500;
+
+					const amlSaveApi = async (path, init) => {
+						const ctl = new AbortController();
+						const timer = setTimeout(() => ctl.abort(), 8000);
+						try {
+							const res = await fetch(AML_SAVE_API + path, {
+								...init,
+								signal: ctl.signal,
+								headers: { Accept: "application/json", ...(init && init.headers) },
+							});
+							return await res.json();
+						} finally {
+							clearTimeout(timer);
+						}
+					};
+
+					// 解析当前页面类型与 id
+					const amlSaveTarget = () => {
+						const m = location.pathname.match(/^\/(article|paste)\/([A-Za-z0-9]+)\/?$/);
+						if (!m) return null;
+						// 排除 /article/mine、/article/new 之类
+						if (/^(mine|new|_new)$/i.test(m[2])) return null;
+						return { kind: m[1], id: m[2] };
+					};
+
+					const amlSaveFetchOnce = async (t) => {
+						const endpoint =
+							t.kind === "article"
+								? `/article/query/${encodeURIComponent(t.id)}`
+								: `/paste/query/${encodeURIComponent(t.id)}`;
+						const json = await amlSaveApi(endpoint);
+						if (json && json.code === 200 && json.data) return json.data;
+						return null;
+					};
+
+					// 触发保存站抓取（匿名可调用）
+					const amlSaveTrigger = async (t) => {
+						const pipeline =
+							t.kind === "article" ? "article-save-pipeline" : "paste-save-pipeline";
+						try {
+							await amlSaveApi(`/workflow/create/template/${pipeline}`, {
+								method: "POST",
+								headers: { "Content-Type": "application/json" },
+								body: JSON.stringify({ targetId: t.id }),
+							});
+							return true;
+						} catch (e) {
+							return false;
+						}
+					};
+
+					// 先查，404 则触发保存并轮询
+					const amlSaveLoad = async (t, onPhase) => {
+						let data = await amlSaveFetchOnce(t);
+						if (data) return { ok: true, data };
+						onPhase("saving");
+						const triggered = await amlSaveTrigger(t);
+						const deadline = Date.now() + AML_SAVE_TIMEOUT;
+						while (Date.now() < deadline) {
+							await new Promise((r) => setTimeout(r, AML_SAVE_POLL_MS));
+							try {
+								data = await amlSaveFetchOnce(t);
+							} catch (e) {
+								data = null;
+							}
+							if (data) return { ok: true, data };
+						}
+						return { ok: false, reason: triggered ? "timeout" : "trigger-failed" };
+					};
+
+					const amlSaveRender = (target, data) => {
+						const content = typeof data.content === "string" ? data.content : "";
+						const title = data.title || (target.kind === "paste" ? `剪贴板 ${target.id}` : "");
+						const author = (data.author && data.author.name) || data.authorName || "";
+						const deleted = Number(data.deleted) === 1;
+
+						const wrap = document.createElement("div");
+						wrap.className = "aml-save-inline";
+						wrap.innerHTML = `
+							<div class="aml-save-inline-head">
+								<div class="aml-save-inline-meta">
+									<span class="aml-save-inline-badge">洛谷保存站</span>
+									<span class="aml-save-inline-title"></span>
+								</div>
+								<div class="aml-save-inline-actions">
+									<button type="button" class="aml-save-inline-btn" data-act="source">查看原页</button>
+									<button type="button" class="aml-save-inline-btn" data-act="copy">复制 Markdown</button>
+								</div>
+							</div>
+							<div class="aml-save-inline-body"></div>
+						`;
+						const titleEl = wrap.querySelector(".aml-save-inline-title");
+						titleEl.textContent = title + (author ? ` · ${author}` : "");
+						if (deleted) {
+							titleEl.textContent += "（保存站记录：已删除）";
+						}
+						const body = wrap.querySelector(".aml-save-inline-body");
+						if (!content.trim()) {
+							body.innerHTML =
+								'<div class="aml-save-inline-empty">保存站记录的内容为空。</div>';
+						} else {
+							try {
+								const html = renderMarkdown(content);
+								body.innerHTML = DOMPurify.sanitize(html, {
+									ALLOWED_TAGS: [...defaultTags, "iframe", "details", "summary"],
+									ALLOWED_ATTR: [
+										...defaultAttrs,
+										"allowfullscreen",
+										"frameborder",
+										"src",
+										"alt",
+										"style",
+									],
+									ALLOWED_URI_REGEXP:
+										/^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|matrix|bilibili):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
+								});
+								setTimeout(() => {
+									try {
+										addCopyButtons(body);
+									} catch (e) {}
+								}, 300);
+							} catch (e) {
+								body.textContent = content;
+							}
+						}
+						wrap.querySelector('[data-act="source"]').addEventListener("click", () => {
+							const base = currentAMLSettings.useAMLGTOP
+								? "https://luogu.amlg.top"
+								: "https://www.luogu.me";
+							window.open(`${base}/${target.kind}/${target.id}`, "_blank", "noopener");
+						});
+						wrap.querySelector('[data-act="copy"]').addEventListener("click", (ev) => {
+							const btn = ev.currentTarget;
+							if (typeof GM_setClipboard === "function") {
+								GM_setClipboard(content, "text/plain");
+							} else {
+								navigator.clipboard.writeText(content).catch(() => {});
+							}
+							const old = btn.textContent;
+							btn.textContent = "已复制";
+							setTimeout(() => (btn.textContent = old), 1500);
+						});
+						return wrap;
+					};
+
+					const amlSaveMount = (target) => {
+						const wrap = document.createElement("div");
+						wrap.id = "aml-save-inline-root";
+						wrap.className = "aml-save-inline-shell";
+						wrap.innerHTML = `<div class="aml-save-inline-loading"><span class="aml-spinner"></span> <span class="aml-save-inline-phase">正在从洛谷保存站读取…</span></div>`;
+						document.body.appendChild(wrap);
+
+						const phaseEl = wrap.querySelector(".aml-save-inline-phase");
+						amlSaveLoad(target, (phase) => {
+							if (phase === "saving" && phaseEl) {
+								phaseEl.textContent = "保存站尚未收录，正在抓取，请稍候…";
+							}
+						})
+							.then((res) => {
+								if (!res.ok) {
+									wrap.innerHTML = `
+										<div class="aml-save-inline-fail">
+											<div>无法从保存站获取内容（${
+												res.reason === "timeout" ? "抓取超时" : "抓取失败"
+											}）。</div>
+											<div class="aml-save-inline-fail-hint">${
+												target.kind === "paste"
+													? "如果是私密剪贴板，保存站无法读取，请前往洛谷查看。"
+													: "可稍后重试，或前往保存站查看。"
+											}</div>
+											<div class="aml-save-inline-actions">
+												<button type="button" class="aml-save-inline-btn" data-act="retry">重试</button>
+												<button type="button" class="aml-save-inline-btn" data-act="go">前往保存站</button>
+											</div>
+										</div>`;
+									const retry = wrap.querySelector('[data-act="retry"]');
+									const go = wrap.querySelector('[data-act="go"]');
+									retry &&
+										retry.addEventListener("click", () => {
+											wrap.remove();
+											amlSaveMount(target);
+										});
+									go &&
+										go.addEventListener("click", () => {
+											const base = currentAMLSettings.useAMLGTOP
+												? "https://luogu.amlg.top"
+												: "https://www.luogu.me";
+											location.href = `${base}/${target.kind}/${target.id}`;
+										});
+									return;
+								}
+								wrap.innerHTML = "";
+								wrap.appendChild(amlSaveRender(target, res.data));
+							})
+							.catch((e) => {
+								console.debug("[AML SaveInline]", e);
+								wrap.innerHTML =
+									'<div class="aml-save-inline-fail">读取保存站内容时出错。</div>';
+							});
+					};
+
+					const amlSaveBoot = () => {
+						if (document.getElementById("aml-save-inline-root")) return;
+						const target = amlSaveTarget();
+						if (!target) return;
+
+						// 安全访问中心 / 未登录拦截页：说明原页不可直接访问
+						const isInterceptor =
+							document.title.indexOf("安全访问中心") >= 0 ||
+							!!document.querySelector("#url") ||
+							/^\/user\/login/.test(location.pathname);
+						// 原页已正常渲染出正文时不做处理（例如自己的公开 paste）
+						const alreadyReadable =
+							!!document.querySelector("#lentille-context") ||
+							!!document.querySelector(".lfe-marked-wrap.marked");
+
+						if (!isInterceptor && alreadyReadable) return;
+						amlSaveMount(target);
+					};
+
+					if (document.readyState === "loading") {
+						document.addEventListener("DOMContentLoaded", () => setTimeout(amlSaveBoot, 800));
+					} else {
+						setTimeout(amlSaveBoot, 800);
+					}
+				} catch (e) {
+					console.debug("[AML SaveInline]", e);
+				}
+			}
 			if (currentAMLSettings.saveStationJumper) {
 				try {
-					if (window.location.hostname === "www.luogu.com") {
+					// 注意：若启用「保存站直接显示」，这里不强制跳转，
+					// 由 saveStationInline 模块在当前页面展开正文（用户仍可点「查看原页」）。
+					if (
+						window.location.hostname === "www.luogu.com" &&
+						!currentAMLSettings.saveStationInline
+					) {
 						if (
 							window.location.pathname.startsWith("/article/") ||
 							window.location.pathname.startsWith("/paste/")
