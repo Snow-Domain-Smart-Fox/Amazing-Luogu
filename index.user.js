@@ -12770,6 +12770,15 @@ ${problemText}
 					padding: 0 16px;
 					box-sizing: border-box;
 				}
+				/* 安全访问中心页面：隐藏原提示卡片后，正文撑满视口正常滚动 */
+				body.aml-save-inline-active {
+					display: block !important;
+					height: auto !important;
+					min-height: 100vh !important;
+				}
+				body.aml-save-inline-active > div:first-child {
+					display: none !important;
+				}
 				.aml-save-inline {
 					background: #fff;
 					border: 1px solid #e2e8f0;
@@ -13055,17 +13064,25 @@ ${problemText}
 						wrap.className = "aml-save-inline-shell";
 						wrap.innerHTML = `<div class="aml-save-inline-loading"><span class="aml-spinner"></span> <span class="aml-save-inline-phase">正在从洛谷保存站读取…</span></div>`;
 
-						// 安全访问中心的提示面板通常是独立的 main，直接 append 到 body
-						// 会落到很下面，用户看不到。优先插到拦截面板之后。
+						// 安全访问中心页面没有 #app / main，只有一个占满视口、
+						// flex 垂直居中的卡片（min-height:100vh）。直接把内容 append
+						// 到 body 会被顶到视口下方，用户需要滚动才看得到。
+						// 这里改为：把拦截卡片隐藏，正文占据正常文档流。
 						const anchor =
-							document.querySelector("#app") ||
-							document.querySelector("main") ||
-							document.body;
-						const host = anchor === document.body ? document.body : anchor;
-						if (host === document.body) {
-							document.body.appendChild(wrap);
+							document.querySelector("#app") || document.querySelector("main");
+						if (anchor) {
+							anchor.appendChild(wrap);
 						} else {
-							host.appendChild(wrap);
+							const card = document.querySelector("body > div > div.card, .card");
+							if (card && card.parentElement && card.parentElement.parentElement === document.body) {
+								// 隐藏「即将离开洛谷」提示容器，把正文放到它的位置
+								const outer = card.parentElement;
+								outer.style.setProperty("display", "none", "important");
+								document.body.classList.add("aml-save-inline-active");
+								document.body.insertBefore(wrap, outer.nextSibling);
+							} else {
+								document.body.appendChild(wrap);
+							}
 						}
 
 						const phaseEl = wrap.querySelector(".aml-save-inline-phase");
