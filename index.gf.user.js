@@ -12762,148 +12762,156 @@ ${problemText}
 				}
 			}
 			GM_addStyle(`
-				.aml-save-inline-shell {
-					position: relative;
-					z-index: 50;
-					max-width: 1100px;
-					margin: 24px auto;
-					padding: 0 16px;
-					box-sizing: border-box;
+				/* ===== 保存站直显：沿用洛谷原生视觉（lfe 类 + lcolor 变量） ===== */
+				.aml-save-native {
+					max-width: var(--lfe-content-max-width, 1100px);
+					margin: 0 auto;
+					padding: 0 0 2em;
+					color: rgb(var(--lcolor--foreground, 51, 51, 51));
+					font-family: inherit;
 				}
-				/* 安全访问中心页面：隐藏原提示卡片后，正文撑满视口正常滚动 */
+				.aml-save-banner {
+					background: rgb(var(--lcolor--background, 240, 244, 250));
+					padding: 2em 0 1.2em;
+					margin-bottom: 1.5em;
+				}
+				.aml-save-banner-inner {
+					max-width: var(--lfe-content-max-width, 1100px);
+					margin: 0 auto;
+					padding: 0 1.5em;
+				}
+				.aml-save-title {
+					font-size: 2em;
+					font-weight: 700;
+					line-height: 1.35;
+					margin: 0 0 1.1em;
+					color: rgb(var(--lcolor--foreground, 51, 51, 51));
+				}
+				.aml-save-meta {
+					display: flex;
+					flex-wrap: wrap;
+					gap: 2.5em;
+					align-items: flex-start;
+				}
+				.aml-save-meta-item { display: flex; flex-direction: column; gap: 0.35em; }
+				.aml-save-meta-author { flex-direction: row; align-items: center; gap: 0.7em; }
+				.aml-save-avatar {
+					display: block;
+					width: 2.5em; height: 2.5em; min-width: 2.5em;
+					border-radius: 50% !important;
+					object-fit: cover;
+					background: #fff;
+					overflow: hidden;
+				}
+				.aml-save-meta-body { display: flex; flex-direction: column; gap: 0.2em; }
+				.aml-save-meta-label {
+					font-size: 0.8em;
+					color: rgb(var(--lcolor--foreground-2, 136, 136, 136));
+				}
+				.aml-save-meta-value {
+					font-size: 0.95em;
+					color: rgb(var(--lcolor--foreground, 51, 51, 51));
+				}
+				.aml-save-author-name { font-weight: 600; text-decoration: none; }
+				.aml-save-author-name:hover { text-decoration: underline; }
+				.aml-save-source {
+					color: rgb(var(--lfe-color--blue-3, 52, 152, 219));
+					font-weight: 600;
+				}
+				.aml-save-content {
+					max-width: var(--lfe-content-max-width, 1100px);
+					margin: 0 auto;
+					padding: 0 1.5em;
+				}
+				/* 正文沿用洛谷 lfe-marked 的原生排版 */
+				.aml-save-content .lfe-marked {
+					font-size: 1em;
+					line-height: 1.8;
+					overflow-wrap: break-word;
+				}
+				.aml-save-content .lfe-marked img { max-width: 100%; height: auto; }
+				.aml-save-content .lfe-marked pre {
+					background: rgba(0, 0, 0, 0.04);
+					border-radius: 4px;
+					padding: 0.8em 1em;
+					overflow-x: auto;
+				}
+				.aml-save-content .lfe-marked code {
+					font-family: var(--lfe-code-font, SFMono-Regular, Consolas, monospace);
+				}
+				.aml-save-content .lfe-marked blockquote {
+					margin: 1em 0;
+					padding: 0.2em 1em;
+					border-left: 3px solid rgba(0, 0, 0, 0.15);
+					color: rgb(var(--lcolor--foreground-2, 136, 136, 136));
+				}
+				.aml-save-content .lfe-marked table {
+					border-collapse: collapse;
+					margin: 1em 0;
+				}
+				.aml-save-content .lfe-marked th,
+				.aml-save-content .lfe-marked td {
+					border: 1px solid rgba(0, 0, 0, 0.12);
+					padding: 0.4em 0.8em;
+				}
+				.aml-save-footer {
+					display: flex;
+					flex-wrap: wrap;
+					gap: 0.8em 1.5em;
+					align-items: center;
+					justify-content: space-between;
+					margin-top: 2.5em;
+					padding-top: 1em;
+					border-top: 1px solid rgba(0, 0, 0, 0.08);
+				}
+				.aml-save-footer-meta {
+					font-size: 0.85em;
+					color: rgb(var(--lcolor--foreground-2, 136, 136, 136));
+				}
+				.aml-save-footer-actions { display: flex; gap: 0.6em; }
+				.aml-save-linkbtn {
+					background: none;
+					border: 1px solid rgba(0, 0, 0, 0.15);
+					border-radius: 3px;
+					padding: 0.25em 0.8em;
+					font-size: 0.85em;
+					color: inherit;
+					cursor: pointer;
+					transition: all 0.15s ease;
+				}
+				.aml-save-linkbtn:hover {
+					border-color: rgb(var(--lfe-color--blue-3, 52, 152, 219));
+					color: rgb(var(--lfe-color--blue-3, 52, 152, 219));
+					background: rgba(52, 152, 219, 0.06);
+				}
+				/* 加载 / 失败态 */
+				.aml-save-inline-shell { max-width: 1100px; margin: 24px auto; padding: 0 16px; box-sizing: border-box; }
+				.aml-save-inline-loading,
+				.aml-save-inline-fail {
+					display: flex; gap: 10px; flex-wrap: wrap;
+					padding: 20px;
+					font-size: 0.9em;
+					color: rgb(var(--lcolor--foreground-2, 136, 136, 136));
+				}
+				.aml-save-inline-fail { flex-direction: column; }
+				.aml-save-inline-fail-hint { font-size: 0.85em; opacity: 0.8; }
+				/* 拦截页布局修正 */
 				body.aml-save-inline-active {
 					display: block !important;
 					height: auto !important;
 					min-height: 100vh !important;
 				}
-				body.aml-save-inline-active > div:first-child {
-					display: none !important;
-				}
-				.aml-save-inline {
-					background: #fff;
-					border: 1px solid #e2e8f0;
-					border-radius: 12px;
-					box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
-					overflow: hidden;
-					font-family: LXGW WenKai Screen, sans-serif;
-				}
-				.aml-save-inline-head {
-					display: flex;
-					align-items: center;
-					justify-content: space-between;
-					gap: 12px;
-					padding: 12px 16px;
-					background: #f8fafc;
-					border-bottom: 1px solid #e2e8f0;
-					flex-wrap: wrap;
-				}
-				.aml-save-inline-meta {
-					display: flex;
-					align-items: center;
-					gap: 8px;
-					min-width: 0;
-				}
-				.aml-save-inline-badge {
-					flex-shrink: 0;
-					font-size: 12px;
-					font-weight: 700;
-					padding: 2px 8px;
-					border-radius: 999px;
-					color: #fff;
-					background: linear-gradient(135deg, #6366f1, #8b5cf6);
-				}
-				.aml-save-inline-title {
-					font-size: 14px;
-					color: #334155;
-					font-weight: 600;
-					overflow: hidden;
-					text-overflow: ellipsis;
-					white-space: nowrap;
-				}
-				.aml-save-inline-actions {
-					display: flex;
-					gap: 8px;
-					flex-shrink: 0;
-				}
-				.aml-save-inline-btn {
-					font-size: 13px;
-					padding: 5px 12px;
-					border-radius: 6px;
-					border: 1px solid #cbd5e1;
-					background: #fff;
-					color: #334155;
-					cursor: pointer;
-					transition: all 0.2s ease;
-				}
-				.aml-save-inline-btn:hover {
-					border-color: #6366f1;
-					color: #4f46e5;
-					background: #eef2ff;
-				}
-				.aml-save-inline-body {
-					padding: 20px 24px;
-					color: #1e293b;
-					line-height: 1.75;
-					font-size: 15px;
-					overflow-wrap: break-word;
-					max-height: 80vh;
-					overflow-y: auto;
-				}
-				.aml-save-inline-body img { max-width: 100%; height: auto; }
-				.aml-save-inline-body pre {
-					background: #f8fafc !important;
-					border: 1px solid #e2e8f0;
-					border-radius: 8px;
-					padding: 12px;
-					overflow-x: auto;
-				}
-				.aml-save-inline-loading,
-				.aml-save-inline-fail {
-					display: flex;
-					align-items: center;
-					gap: 10px;
-					padding: 24px;
-					background: #fff;
-					border: 1px solid #e2e8f0;
-					border-radius: 12px;
-					color: #64748b;
-					font-size: 14px;
-					flex-wrap: wrap;
-				}
-				.aml-save-inline-fail { flex-direction: column; align-items: flex-start; }
-				.aml-save-inline-fail-hint { font-size: 13px; color: #94a3b8; }
-				.aml-save-inline-empty { color: #94a3b8; font-style: italic; }
-				html.al-dark .aml-save-inline {
-					background: #1f242e !important;
-					border-color: #333b4a !important;
-					box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5) !important;
-				}
-				html.al-dark .aml-save-inline-head {
-					background: #232833 !important;
-					border-bottom-color: #333b4a !important;
-				}
-				html.al-dark .aml-save-inline-title { color: #e5e9f0 !important; }
-				html.al-dark .aml-save-inline-body { color: #c8d0dc !important; }
-				html.al-dark .aml-save-inline-body pre {
-					background: #161a21 !important;
-					border-color: #333b4a !important;
-				}
-				html.al-dark .aml-save-inline-btn {
-					background: #2a303c !important;
-					border-color: #3a4353 !important;
-					color: #c8d0dc !important;
-				}
-				html.al-dark .aml-save-inline-btn:hover {
-					border-color: #6366f1 !important;
-					background: #333a48 !important;
-				}
-				html.al-dark .aml-save-inline-loading,
-				html.al-dark .aml-save-inline-fail {
-					background: #1f242e !important;
-					border-color: #333b4a !important;
-					color: #9aa4b2 !important;
-				}
+				body.aml-save-inline-active > div:first-child { display: none !important; }
+				/* 暗色 */
+				html.al-dark .aml-save-banner { background: #232833 !important; }
+				html.al-dark .aml-save-content .lfe-marked pre { background: rgba(255,255,255,0.06) !important; }
+				html.al-dark .aml-save-content .lfe-marked blockquote { border-left-color: rgba(255,255,255,0.2) !important; }
+				html.al-dark .aml-save-content .lfe-marked th,
+				html.al-dark .aml-save-content .lfe-marked td { border-color: rgba(255,255,255,0.15) !important; }
+				html.al-dark .aml-save-linkbtn { border-color: rgba(255,255,255,0.2) !important; }
+				html.al-dark .aml-save-footer { border-top-color: rgba(255,255,255,0.1) !important; }
 			`);
+
 			// ===== 保存站直接显示：文章 / 公开云剪贴板免跳转展开 =====
 			// 接口来源：api.luogu.me 公开只读接口，CORS 为 *，匿名可用。
 			// 未收录时可通过 workflow 匿名触发抓取，约 5s 入库后即可读取。
@@ -12986,37 +12994,84 @@ ${problemText}
 					const amlSaveRender = (target, data) => {
 						const content = typeof data.content === "string" ? data.content : "";
 						const title = data.title || (target.kind === "paste" ? `剪贴板 ${target.id}` : "");
-						const author = (data.author && data.author.name) || data.authorName || "";
+						const author = data.author || {};
+						const authorName = author.name || data.authorName || "";
+						const authorUid = author.uid || author.id || data.authorId || "";
+						const authorColor = author.color || "Gray";
 						const deleted = Number(data.deleted) === 1;
+						const ts = Number(data.time || data.publishTime || data.updatedAt || 0);
+						const dateStr = ts
+							? new Date(ts < 1e12 ? ts * 1000 : ts).toLocaleString("zh-CN", {
+									hour12: false,
+								})
+							: "";
+						const CATEGORY = {
+							1: "个人记录",
+							2: "题解",
+							3: "科技·工程",
+							4: "算法·理论",
+							5: "生活·游记",
+							6: "学习·文化课",
+							7: "休闲·娱乐",
+							8: "闲话",
+						};
+						const categoryName = CATEGORY[Number(data.category)] || "";
 
-						const wrap = document.createElement("div");
-						wrap.className = "aml-save-inline";
-						wrap.innerHTML = `
-							<div class="aml-save-inline-head">
-								<div class="aml-save-inline-meta">
-									<span class="aml-save-inline-badge">洛谷保存站</span>
-									<span class="aml-save-inline-title"></span>
+						const root = document.createElement("div");
+						root.className = "aml-save-native";
+
+						// 1) 横幅：标题 + 元信息（与洛谷 l-card 一致的视觉结构）
+						const banner = document.createElement("div");
+						banner.className = "aml-save-banner";
+						const authorHtml = authorUid
+							? `<a class="aml-save-author-name" href="/user/${authorUid}" target="_blank" style="color: var(--lfe-color--${String(
+									authorColor,
+								).toLowerCase()}-3, #888);">${escapeHtml(authorName)}</a>`
+							: `<span class="aml-save-author-name">${escapeHtml(authorName)}</span>`;
+						banner.innerHTML = `
+							<div class="aml-save-banner-inner">
+								<h1 class="aml-save-title">${escapeHtml(title)}</h1>
+								<div class="aml-save-meta">
+									<div class="aml-save-meta-item aml-save-meta-author">
+										${
+											authorUid
+												? `<img class="aml-save-avatar" src="https://cdn.luogu.com.cn/upload/usericon/${authorUid}.png" alt="">`
+												: ""
+										}
+										<div class="aml-save-meta-body">
+											<div class="aml-save-meta-label">作者</div>
+											${authorHtml}
+										</div>
+									</div>
+									${
+										dateStr
+											? `<div class="aml-save-meta-item"><div class="aml-save-meta-label">发布时间</div><div class="aml-save-meta-value">${dateStr}</div></div>`
+											: ""
+									}
+									${
+										categoryName
+											? `<div class="aml-save-meta-item"><div class="aml-save-meta-label">分类</div><div class="aml-save-meta-value">${categoryName}</div></div>`
+											: ""
+									}
+									<div class="aml-save-meta-item"><div class="aml-save-meta-label">来源</div><div class="aml-save-meta-value aml-save-source">洛谷保存站</div></div>
 								</div>
-								<div class="aml-save-inline-actions">
-									<button type="button" class="aml-save-inline-btn" data-act="source">查看原页</button>
-									<button type="button" class="aml-save-inline-btn" data-act="copy">复制 Markdown</button>
-								</div>
-							</div>
-							<div class="aml-save-inline-body"></div>
-						`;
-						const titleEl = wrap.querySelector(".aml-save-inline-title");
-						titleEl.textContent = title + (author ? ` · ${author}` : "");
-						if (deleted) {
-							titleEl.textContent += "（保存站记录：已删除）";
-						}
-						const body = wrap.querySelector(".aml-save-inline-body");
+							</div>`;
+						root.appendChild(banner);
+
+						// 2) 正文：用洛谷原生 lfe-marked 容器
+						const contentWrap = document.createElement("div");
+						contentWrap.className = "aml-save-content";
+						const markedWrap = document.createElement("div");
+						markedWrap.className = "lfe-marked-wrap marked";
+						const marked = document.createElement("div");
+						marked.className = "lfe-marked";
 						if (!content.trim()) {
-							body.innerHTML =
-								'<div class="aml-save-inline-empty">保存站记录的内容为空。</div>';
+							marked.innerHTML =
+								'<blockquote><p>保存站记录的内容为空。</p></blockquote>';
 						} else {
 							try {
 								const html = renderMarkdown(content);
-								body.innerHTML = DOMPurify.sanitize(html, {
+								marked.innerHTML = DOMPurify.sanitize(html, {
 									ALLOWED_TAGS: [...defaultTags, "iframe", "details", "summary"],
 									ALLOWED_ATTR: [
 										...defaultAttrs,
@@ -13031,20 +13086,47 @@ ${problemText}
 								});
 								setTimeout(() => {
 									try {
-										addCopyButtons(body);
+										addCopyButtons(marked);
 									} catch (e) {}
 								}, 300);
 							} catch (e) {
-								body.textContent = content;
+								marked.textContent = content;
 							}
 						}
-						wrap.querySelector('[data-act="source"]').addEventListener("click", () => {
+						markedWrap.appendChild(marked);
+						contentWrap.appendChild(markedWrap);
+
+						// 3) 底部信息条 + 操作
+						const footer = document.createElement("div");
+						footer.className = "aml-save-footer";
+						const metaLine = document.createElement("div");
+						metaLine.className = "aml-save-footer-meta";
+						const bits = [];
+						if (authorName) bits.push(`作者：${authorName}`);
+						if (dateStr) bits.push(`时间：${dateStr}`);
+						if (deleted) bits.push("保存站记录：已删除");
+						metaLine.textContent = bits.join("　");
+						const actions = document.createElement("div");
+						actions.className = "aml-save-footer-actions";
+						actions.innerHTML = `
+							<button type="button" class="aml-save-linkbtn" data-act="source">查看原页</button>
+							<button type="button" class="aml-save-linkbtn" data-act="copy">复制 Markdown</button>`;
+						footer.appendChild(metaLine);
+						footer.appendChild(actions);
+						contentWrap.appendChild(footer);
+						root.appendChild(contentWrap);
+
+						root.querySelector('[data-act="source"]').addEventListener("click", () => {
 							const base = currentAMLSettings.useAMLGTOP
 								? "https://luogu.amlg.top"
 								: "https://www.luogu.me";
-							window.open(`${base}/${target.kind}/${target.id}`, "_blank", "noopener");
+							const luoguBase =
+								target.kind === "article"
+									? `https://www.luogu.com.cn/article/${target.id}`
+									: `https://www.luogu.com.cn/paste/${target.id}`;
+							window.open(luoguBase, "_blank", "noopener");
 						});
-						wrap.querySelector('[data-act="copy"]').addEventListener("click", (ev) => {
+						root.querySelector('[data-act="copy"]').addEventListener("click", (ev) => {
 							const btn = ev.currentTarget;
 							if (typeof GM_setClipboard === "function") {
 								GM_setClipboard(content, "text/plain");
@@ -13055,8 +13137,15 @@ ${problemText}
 							btn.textContent = "已复制";
 							setTimeout(() => (btn.textContent = old), 1500);
 						});
-						return wrap;
+						return root;
 					};
+
+					const escapeHtml = (s) =>
+						String(s == null ? "" : s).replace(
+							/[&<>"']/g,
+							(c) =>
+								({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+						);
 
 					const amlSaveMount = (target) => {
 						const wrap = document.createElement("div");
