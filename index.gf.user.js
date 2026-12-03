@@ -13054,7 +13054,19 @@ ${problemText}
 						wrap.id = "aml-save-inline-root";
 						wrap.className = "aml-save-inline-shell";
 						wrap.innerHTML = `<div class="aml-save-inline-loading"><span class="aml-spinner"></span> <span class="aml-save-inline-phase">正在从洛谷保存站读取…</span></div>`;
-						document.body.appendChild(wrap);
+
+						// 安全访问中心的提示面板通常是独立的 main，直接 append 到 body
+						// 会落到很下面，用户看不到。优先插到拦截面板之后。
+						const anchor =
+							document.querySelector("#app") ||
+							document.querySelector("main") ||
+							document.body;
+						const host = anchor === document.body ? document.body : anchor;
+						if (host === document.body) {
+							document.body.appendChild(wrap);
+						} else {
+							host.appendChild(wrap);
+						}
 
 						const phaseEl = wrap.querySelector(".aml-save-inline-phase");
 						amlSaveLoad(target, (phase) => {
@@ -13105,30 +13117,83 @@ ${problemText}
 							});
 					};
 
+					// 判断原页是否已经能读到正文。
+					// 注意：不能只看 #lentille-context 是否存在——洛谷的文章页即使
+					// 未做全站推荐也会照常返回 article.show 与完整 content，
+					// 真正被拦的是「别人的剪贴板」：此时页面是安全访问中心且没有
+					// lentille-context。因此这里改为「是否真的取到正文」为准。
+					const amlSavePageHasContent = () => {
+						const ctx = document.getElementById("lentille-context");
+						if (ctx) {
+							try {
+								const d = JSON.parse(ctx.textContent || ctx.innerHTML);
+								const data = (d && d.data) || {};
+								const a = data.article || {};
+								const p = data.paste || {};
+								const text =
+									typeof a.content === "string"
+										? a.content
+										: typeof p.data === "string"
+											? p.data
+											: "";
+								if (text.trim()) return true;
+							} catch (e) {}
+						}
+						// 已渲染出正文的兜底判断（自己的 paste / 正常文章）
+						const marked = document.querySelector(".lfe-marked-wrap.marked");
+						if (marked && (marked.textContent || "").trim().length > 20) return true;
+						return false;
+					};
+
+					const amlSaveIsInterceptor = () =>
+						document.title.indexOf("安全访问中心") >= 0 ||
+						!!document.querySelector("#url") ||
+						/^\/user\/login/.test(location.pathname);
+
 					const amlSaveBoot = () => {
 						if (document.getElementById("aml-save-inline-root")) return;
 						const target = amlSaveTarget();
 						if (!target) return;
 
-						// 安全访问中心 / 未登录拦截页：说明原页不可直接访问
-						const isInterceptor =
-							document.title.indexOf("安全访问中心") >= 0 ||
-							!!document.querySelector("#url") ||
-							/^\/user\/login/.test(location.pathname);
-						// 原页已正常渲染出正文时不做处理（例如自己的公开 paste）
-						const alreadyReadable =
-							!!document.querySelector("#lentille-context") ||
-							!!document.querySelector(".lfe-marked-wrap.marked");
+						// 已能读到正文 -> 不干预
+						if (!amlSaveIsInterceptor() && amlSavePageHasContent()) return;
 
-						if (!isInterceptor && alreadyReadable) return;
+						// 拦截页或正文为空 -> 展开
 						amlSaveMount(target);
 					};
 
+					// 洛谷是 SPA，文章/剪贴板内容可能晚于 DOMContentLoaded 渲染。
+					// 这里在一段时间内反复尝试，一旦成功挂载即停止；同时监听路由变化。
+					let amlSaveTries = 0;
+					const amlSaveTick = () => {
+						if (document.getElementById("aml-save-inline-root")) return;
+						try {
+							amlSaveBoot();
+						} catch (e) {
+							console.debug("[AML SaveInline]", e);
+						}
+						if (!document.getElementById("aml-save-inline-root") && ++amlSaveTries < 20) {
+							setTimeout(amlSaveTick, 500);
+						}
+					};
+
+					const amlSaveStart = () => setTimeout(amlSaveTick, 600);
 					if (document.readyState === "loading") {
-						document.addEventListener("DOMContentLoaded", () => setTimeout(amlSaveBoot, 800));
+						document.addEventListener("DOMContentLoaded", amlSaveStart);
 					} else {
-						setTimeout(amlSaveBoot, 800);
+						amlSaveStart();
 					}
+
+					// SPA 路由切换后重新尝试
+					let amlSaveLastPath = location.pathname;
+					setInterval(() => {
+						if (location.pathname === amlSaveLastPath) return;
+						amlSaveLastPath = location.pathname;
+						const old = document.getElementById("aml-save-inline-root");
+						if (old) old.remove();
+						amlSaveTries = 0;
+						if (amlSaveTarget()) setTimeout(amlSaveTick, 600);
+					}, 500);
 				} catch (e) {
 					console.debug("[AML SaveInline]", e);
 				}
