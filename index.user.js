@@ -4,7 +4,7 @@
 // @version      1.6.7
 // @description  Amazing Luogu with Chat Markdown, Problem Colors, Cover Removal, Problem Jumper, and More!
 // @tag          洛谷,Luogu,洛谷美化,LuoguBeautification
-// @author       zhangyimin12345&yangrenrui
+// @author       zhangyimin12345&yangrenrui&BaiMi_Not_Stupid
 // @icon         https://cdn.luogu.com.cn/upload/usericon/3.png
 // @match        *://www.luogu.com.cn/*
 // @match        *://www.luogu.com/*
@@ -4450,6 +4450,7 @@ async function all() {
 								const contributors = [
 									{ id: 749539, name: '__yun__', contribution: '报告许多 BUG 与提出许多建议' },
 									{ id: 1157535, name: 'yangrenrui', contribution: '开发者之一' },
+									{ id: 2033331, name: 'BaiMi_Not_Stupid', contribution: '开发者之一' },
 									{ id: 542128, name: 'wing_heart', contribution: '报告 BUG 与提出建议' },
 									{ id: 613794, name: 'jianhe', contribution: '报告 BUG 与提出建议' },
 									{ id: 365751, name: 'Mr_罗', contribution: '提供了删除广告并将运势居中的代码~' },
