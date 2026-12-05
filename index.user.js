@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         Amazing Luogu
 // @namespace    https://zym2013.dpdns.org/
-// @version      1.6.6
+// @version      1.6.7
 // @description  Amazing Luogu with Chat Markdown, Problem Colors, Cover Removal, Problem Jumper, and More!
 // @tag          洛谷,Luogu,洛谷美化,LuoguBeautification
-// @author       zhangyimin12345&yangrenrui
+// @author       zhangyimin12345&yangrenrui&BaiMi_Not_Stupid
 // @icon         https://cdn.luogu.com.cn/upload/usericon/3.png
 // @match        *://www.luogu.com.cn/*
 // @match        *://www.luogu.com/*
@@ -15,6 +15,7 @@
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
 // @grant        GM_setValue
+// @grant        GM_deleteValue
 // @grant        GM_setClipboard
 // @grant        GM_addStyle
 // @grant        GM_getResourceText
@@ -61,6 +62,7 @@
 // @require      https://cdn.amlg.top/npm/dompurify@3.3.1/dist/purify.min.js?version=1.0.1
 // @require      https://cdn.amlg.top/npm/katex@0.16.27/dist/katex.min.js?version=1.0.1
 // @require      https://cdn.amlg.top/npm/katex@0.16.27/dist/contrib/auto-render.min.js?version=1.0.1
+// @resource     katexCSS https://cdn.amlg.top/npm/katex@0.16.27/dist/katex.min.css?version=1.0.1
 // @require      https://cdn.amlg.top/npm/@fortawesome/fontawesome-free@7.1.0/js/all.min.js?version=1.0.1
 // @require      https://cdn.amlg.top/npm/jquery@3.7.1/dist/jquery.min.js?version=1.0.1
 // @require      https://cdn.amlg.top/npm/izitoast@1.4.0/dist/js/iziToast.min.js?version=1.0.1
@@ -1223,6 +1225,7 @@ let NotificationCacheTime = GM_getValue("AML_notification_cache_time", 0);
 const NOTIFICATION_URLS = [
 	"https://amlg.top/Amazing-Luogu/notification.json",
 	"https://cdn.jsdmirror.cn/gh/Snow-Domain-Smart-Fox/Amazing-Luogu@main/notification.json",
+	"https://fastly.jsdelivr.net/gh/Snow-Domain-Smart-Fox/Amazing-Luogu@main/notification.json",
 	"https://raw.githubusercontent.com/Snow-Domain-Smart-Fox/Amazing-Luogu/main/notification.json",
 ];
 const NOTIFICATION_CACHE_VERSION_KEY = "notification_update_4";
@@ -1327,8 +1330,8 @@ function markNotificationsReadWhenVisible(ids) {
 			finish();
 		}
 	});
-	observer.observe(panel, { attributes: true, attributeFilter: ["style", "class"] });
-	observer.observe(modal, { attributes: true, attributeFilter: ["class"] });
+	if (panel) observer.observe(panel, { attributes: true, attributeFilter: ["style", "class"] });
+	if (modal) observer.observe(modal, { attributes: true, attributeFilter: ["class"] });
 }
 function notificationFallback(message) {
 	const d = document.getElementById("aml-notification-list");
@@ -1431,136 +1434,136 @@ function getNotification() {
 				console.error(e);
 			}
 		});
-			autoOpenLatestUnreadNotification(sortedResult);
-		} else {
-			requestNotifications(0);
-		}
+		autoOpenLatestUnreadNotification(sortedResult);
+	} else {
+		requestNotifications(0);
 	}
-	function requestNotifications(index) {
-		if (index >= NOTIFICATION_URLS.length) {
-			notificationRetryOrFail("通知加载失败，请检查网络后刷新页面重试");
-			return;
-		}
-		const url = NOTIFICATION_URLS[index];
-		const next = () => requestNotifications(index + 1);
-		GM_xmlhttpRequest({
-			method: "GET",
-			url: url,
-			timeout: 10000,
-			responseType: "json",
-			onload: function (response) {
-				if (response.status >= 200 && response.status < 300) {
-					const result__ = normalizeNotifications(response.response);
-					if (result__) {
-						Notificationaaaaaaa = result__;
-						GM_setValue("AML_notification_cache", result__);
-						GM_setValue("AML_notification_cache_time", Date.now());
-						GM_setValue(NOTIFICATION_CACHE_VERSION_KEY, true);
+}
+function requestNotifications(index) {
+	if (index >= NOTIFICATION_URLS.length) {
+		notificationRetryOrFail("通知加载失败，请检查网络后刷新页面重试");
+		return;
+	}
+	const url = NOTIFICATION_URLS[index];
+	const next = () => requestNotifications(index + 1);
+	GM_xmlhttpRequest({
+		method: "GET",
+		url: url,
+		timeout: 10000,
+		responseType: "json",
+		onload: function (response) {
+			if (response.status >= 200 && response.status < 300) {
+				const result__ = normalizeNotifications(response.response);
+				if (result__) {
+					Notificationaaaaaaa = result__;
+					GM_setValue("AML_notification_cache", result__);
+					GM_setValue("AML_notification_cache_time", Date.now());
+					GM_setValue(NOTIFICATION_CACHE_VERSION_KEY, true);
+				}
+				console.debug("数据获取成功：", result__);
+				if (Array.isArray(result__)) {
+					const sortedResult = result__.sort((a, b) => b.id - a.id);
+					let inner = "";
+					const d = document.getElementById("aml-notification-list");
+					let markdown = "";
+					if (!d) {
+						console.error("未找到通知列表容器，无法渲染通知");
+						return;
 					}
-					console.debug("数据获取成功：", result__);
-					if (Array.isArray(result__)) {
-						const sortedResult = result__.sort((a, b) => b.id - a.id);
-						let inner = "";
-						const d = document.getElementById("aml-notification-list");
-						let markdown = "";
-						if (!d) {
-							console.error("未找到通知列表容器，无法渲染通知");
-							return;
-						}
-						let node = null;
-						d.innerHTML = "";
-						sortedResult.forEach((notification) => {
-							const parser = new DOMParser();
-							node = parser.parseFromString(
-								`<div class="aml-notification-item${GM_getValue("AML_notification_read_" + notification.id, false) ? "" : " unread"}">
+					let node = null;
+					d.innerHTML = "";
+					sortedResult.forEach((notification) => {
+						const parser = new DOMParser();
+						node = parser.parseFromString(
+							`<div class="aml-notification-item${GM_getValue("AML_notification_read_" + notification.id, false) ? "" : " unread"}">
 								<div class="aml-notif-title">${notification.title}</div>
 								<div class="aml-notif-time">${notification.time}</div>
 							</div>`,
-								"text/html",
-							).body.firstChild;
-							node.onclick = function () {
-								const tmp = document.createElement("div");
-								tmp.innerHTML = marked.parse(notification.content);
-								renderMathInElement(tmp, {
-									delimiters: [
-										{ left: "$$", right: "$$", display: true },
-										{ left: "$", right: "$", display: false },
-									],
-									strict: false,
-									escape: false,
-									preProcess: (math) => {
-										let processed = math.replace(/\\(\r?\n)/g, "\\\\$1");
-										return processed;
-									},
-								});
-								let Event1 = new CustomEvent("AML_notification_read", {
-									detail: { id: notification.id },
-								});
-								document.dispatchEvent(Event1);
-								this.classList.remove("unread");
-								document.getElementById(
-									"aml-modal-header",
-								).innerHTML =
-									"<h4>" +
-									notification.title +
-									'</h4><button id="aml-close-modal" onclick="document.getElementById(\'aml-notification-modal\').style.display = \'none\'; document.getElementById(\'aml-notification-modal\').classList.toggle(\'show\');" class="aml-header-btn"><svg class="svg-inline--fa fa-xmark" data-prefix="fas" data-icon="xmark" role="img" viewBox="0 0 384 512" aria-hidden="true" data-fa-i2svg=""><path fill="currentColor" d="M55.1 73.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3L147.2 256 9.9 393.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L192.5 301.3 329.9 438.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L237.8 256 375.1 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L192.5 210.7 55.1 73.4z"></path></svg></button>';
-								document.getElementById("aml-modal-body").innerHTML =
-									tmp.innerHTML;
-								document.getElementById("aml-modal-time").innerHTML =
-									notification.time;
-								document
-									.getElementById("aml-notification-modal")
-									.classList.add("show");
-							};
-							d.appendChild(node);
-							if (
-								!GM_getValue("AML_notification_read_" + notification.id, false)
-							) {
-								document.getElementById(
-									"aml-notification-badge",
-								).style.display = "block";
-								document
-									.querySelector(`#aml-notification-btn[onclick="document.getElementById('aml-notification-drawer').classList.toggle('open');"]`).children[0]
-									.classList.add("animate__animated");
-								document
-									.querySelector(`#aml-notification-btn[onclick="document.getElementById('aml-notification-drawer').classList.toggle('open');"]`).children[0]
-									.classList.add("animate__infinite");
-								document
-									.querySelector(`#aml-notification-btn[onclick="document.getElementById('aml-notification-drawer').classList.toggle('open');"]`).children[0]
-									.classList.add("animate__swing");
-							}
-						});
-						$("#aml-notification-modal").click((e) => {
-							if (e.target != document.querySelector("#aml-notification-modal")) {
-								return;
-							}
-							console.debug(e.target);
-							try {
-								document.querySelector("#aml-notification-modal").classList.remove("show");
-							} catch (e) {
-								console.error(e);
-							}
-						});
-						autoOpenLatestUnreadNotification(sortedResult);
-					} else {
-						console.error("返回的数据不是数组格式：", result__);
-						next();
-					}
+							"text/html",
+						).body.firstChild;
+						node.onclick = function () {
+							const tmp = document.createElement("div");
+							tmp.innerHTML = marked.parse(notification.content);
+							renderMathInElement(tmp, {
+								delimiters: [
+									{ left: "$$", right: "$$", display: true },
+									{ left: "$", right: "$", display: false },
+								],
+								strict: false,
+								escape: false,
+								preProcess: (math) => {
+									let processed = math.replace(/\\(\r?\n)/g, "\\\\$1");
+									return processed;
+								},
+							});
+							let Event1 = new CustomEvent("AML_notification_read", {
+								detail: { id: notification.id },
+							});
+							document.dispatchEvent(Event1);
+							this.classList.remove("unread");
+							document.getElementById(
+								"aml-modal-header",
+							).innerHTML =
+								"<h4>" +
+								notification.title +
+								'</h4><button id="aml-close-modal" onclick="document.getElementById(\'aml-notification-modal\').style.display = \'none\'; document.getElementById(\'aml-notification-modal\').classList.toggle(\'show\');" class="aml-header-btn"><svg class="svg-inline--fa fa-xmark" data-prefix="fas" data-icon="xmark" role="img" viewBox="0 0 384 512" aria-hidden="true" data-fa-i2svg=""><path fill="currentColor" d="M55.1 73.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3L147.2 256 9.9 393.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L192.5 301.3 329.9 438.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L237.8 256 375.1 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L192.5 210.7 55.1 73.4z"></path></svg></button>';
+							document.getElementById("aml-modal-body").innerHTML =
+								tmp.innerHTML;
+							document.getElementById("aml-modal-time").innerHTML =
+								notification.time;
+							document
+								.getElementById("aml-notification-modal")
+								.classList.add("show");
+						};
+						d.appendChild(node);
+						if (
+							!GM_getValue("AML_notification_read_" + notification.id, false)
+						) {
+							document.getElementById(
+								"aml-notification-badge",
+							).style.display = "block";
+							document
+								.querySelector(`#aml-notification-btn[onclick="document.getElementById('aml-notification-drawer').classList.toggle('open');"]`).children[0]
+								.classList.add("animate__animated");
+							document
+								.querySelector(`#aml-notification-btn[onclick="document.getElementById('aml-notification-drawer').classList.toggle('open');"]`).children[0]
+								.classList.add("animate__infinite");
+							document
+								.querySelector(`#aml-notification-btn[onclick="document.getElementById('aml-notification-drawer').classList.toggle('open');"]`).children[0]
+								.classList.add("animate__swing");
+						}
+					});
+					$("#aml-notification-modal").click((e) => {
+						if (e.target != document.querySelector("#aml-notification-modal")) {
+							return;
+						}
+						console.debug(e.target);
+						try {
+							document.querySelector("#aml-notification-modal").classList.remove("show");
+						} catch (e) {
+							console.error(e);
+						}
+					});
+					autoOpenLatestUnreadNotification(sortedResult);
 				} else {
-					console.error("请求返回错误状态码：", response.status, url);
+					console.error("返回的数据不是数组格式：", result__);
 					next();
 				}
-			},
-			onerror: function (error) {
-				console.error("请求失败：", error, url);
+			} else {
+				console.error("请求返回错误状态码：", response.status, url);
 				next();
-			},
-			ontimeout: function () {
-				console.error("请求超时：", url);
-				next();
-			},
-		});
-	}
+			}
+		},
+		onerror: function (error) {
+			console.error("请求失败：", error, url);
+			next();
+		},
+		ontimeout: function () {
+			console.error("请求超时：", url);
+			next();
+		},
+	});
+}
 document.addEventListener("AML_notification_read", function (e) {
 	GM_setValue("AML_notification_read_" + e.detail.id, true);
 });
@@ -1651,7 +1654,7 @@ async function follow() {
 	}
 }
 async function all() {
-	function main() {
+	async function main() {
 		function checkNew() {
 			if (document.getElementById("lentille-context")) {
 				isnew = true;
@@ -2098,10 +2101,18 @@ async function all() {
 				} else {
 					originalText = text;
 				}
+				const langTokens = (lang || "").trim().split(/\s+/).filter(Boolean);
+				const lineNumbers = langTokens.includes("line-numbers");
+				const hideNumbers = langTokens.includes("hide-numbers");
+				const linesToken = langTokens.find((token) => /^lines=\d+-\d+$/.test(token)) || "";
+				const linesMatch = linesToken.match(/lines=(\d+)-(\d+)/);
+				const showLineNumbers = lineNumbers && !hideNumbers;
+				const highlightRange = linesMatch ? { start: parseInt(linesMatch[1]), end: parseInt(linesMatch[2]) } : null;
+				const cleanLang = langTokens.find((token) => token !== "line-numbers" && token !== "hide-numbers" && !/^lines=\d+-\d+$/.test(token)) || "";
 				let highlightCode = originalText;
-				if (lang && hljs.getLanguage(lang)) {
-					highlightCode = hljs.highlight(originalText, { language: lang }).value;
-				} else if (lang) {
+				if (cleanLang && hljs.getLanguage(cleanLang)) {
+					highlightCode = hljs.highlight(originalText, { language: cleanLang }).value;
+				} else if (cleanLang) {
 					highlightCode = hljs.highlightAuto(originalText).value;
 				} else {
 					try {
@@ -2113,11 +2124,6 @@ async function all() {
 				const textarea = document.createElement('textarea');
 				textarea.innerHTML = highlightCode;
 				highlightCode = textarea.value;
-				const lineNumbers = lang?.includes("line-numbers");
-				const linesMatch = lang?.match(/lines=(\d+)-(\d+)/);
-				const showLineNumbers = lineNumbers && !lang.includes("hide-numbers");
-				const highlightRange = linesMatch ? { start: parseInt(linesMatch[1]), end: parseInt(linesMatch[2]) } : null;
-				const cleanLang = lang?.replace(/(line-numbers|lines=\d+-\d+)\s*/g, "").trim() || "";
 				const lineCount = (originalText || "").split("\n").length;
 				let lineNumbersHtml = "";
 				if (showLineNumbers) {
@@ -2208,14 +2214,48 @@ async function all() {
 				headerIds: false,
 				escape: false,
 			});
-			const renderMarkdown = (text) => {
-				let tmp = document.createElement("div");
-				tmp.innerHTML = marked.parse(text);
+			let amlKatexCssInjected = false;
+			const ensureKatexCss = () => {
+				if (amlKatexCssInjected) return;
+				amlKatexCssInjected = true;
+				try {
+					let css = "";
+					try {
+						css = GM_getResourceText("katexCSS") || "";
+					} catch (e) { }
+					if (css) {
+						css = css.replace(
+							/url\((['"]?)fonts\//g,
+							"url($1https://cdn.amlg.top/npm/katex@0.16.27/dist/fonts/",
+						);
+						GM_addStyle(css);
+					} else {
+						const link = document.createElement("link");
+						link.rel = "stylesheet";
+						link.href = "https://cdn.amlg.top/npm/katex@0.16.27/dist/katex.min.css?version=1.0.1";
+						(document.head || document.documentElement).appendChild(link);
+					}
+				} catch (e) { }
+			};
+			let amlHljsCssInjected = false;
+			const ensureHljsCss = () => {
+				if (amlHljsCssInjected) return;
+				amlHljsCssInjected = true;
+				try {
+					GM_addStyle(GM_getResourceText("hljs"));
+				} catch (e) { }
+			};
+			const renderMarkdown = (text, sanitizeOptions) => {
+				ensureKatexCss();
+				ensureHljsCss();
+				const tmp = document.createElement("div");
+				tmp.innerHTML = DOMPurify.sanitize(marked.parse(text), sanitizeOptions);
 				renderMathInElement(tmp, {
 					delimiters: [
 						{ left: "$$", right: "$$", display: true },
 						{ left: "$", right: "$", display: false },
 					],
+					output: "html",
 					errorCallback: (msg, err) => {
 						console.error("MathJax Error:", msg, err);
 					},
@@ -2305,7 +2345,7 @@ async function all() {
 				coverRemoval: GM_getValue("amlCoverRemoval", false),
 				captchaAutofill: GM_getValue("amlCaptchaAutofill", false),
 				problemJumper: GM_getValue("amlProblemJumper", true),
-				saveStationJumper: GM_getValue("amlSaveStationJumper", true),
+				saveStationInline: GM_getValue("amlSaveStationInline", true),
 				codeFolding: GM_getValue("amlCodeFolding", true),
 				problemBackgroundFoldEnabled: GM_getValue(
 					"amlProblemBackgroundFoldEnabled",
@@ -2482,6 +2522,366 @@ async function all() {
 				contestCalendarEnabled: GM_getValue("amlContestCalendarEnabled", true),
 				darkMode: GM_getValue("amlDarkMode", "auto"),
 			};
+			const securityArticleMatch =
+				document.title === "安全访问中心 - 洛谷" &&
+				location.pathname.match(/^\/article\/([A-Za-z0-9]+)\/?$/);
+			let saveNativeKind = "article";
+			const savedPasteId = window.__amlSavePasteMatch;
+			window.__amlSavePasteMatch = null;
+			let saveNativeMatch = securityArticleMatch;
+			if (!saveNativeMatch && savedPasteId) {
+				saveNativeMatch = [null, savedPasteId];
+				saveNativeKind = "paste";
+			}
+			if (
+				currentAMLSettings.saveStationInline &&
+				saveNativeMatch &&
+				!window.__amlSaveNativePriorityAttempted
+			) {
+				window.__amlSaveNativePriorityAttempted = true;
+				window.__amlSaveNativePending = true;
+				const articleId = saveNativeMatch[1];
+				const showLoading = () => {
+					document.body.innerHTML =
+						'<main style="max-width:680px;margin:15vh auto;padding:24px;text-align:center;font:16px sans-serif"><p>正在读取保存站内容并加载洛谷原生渲染器…</p></main>';
+				};
+				const showError = (error) => {
+					window.__amlSaveNativePending = false;
+					console.error("[AML SaveNative]", error);
+					document.body.innerHTML =
+						'<main style="max-width:680px;margin:15vh auto;padding:24px;text-align:center;font:16px sans-serif"><p>无法加载内容：<span id="aml-native-error"></span></p><button id="aml-native-retry" type="button">重试</button></main>';
+					setTimeout(() => all(), 3000);
+					document.getElementById("aml-native-error").textContent =
+						error && error.message ? error.message : String(error);
+					document
+						.getElementById("aml-native-retry")
+						.addEventListener("click", () => {
+							window.__amlSaveNativePending = true;
+							showLoading();
+							loadArticle().catch(showError);
+						});
+				};
+				const apiRequest = (path, options) =>
+					new Promise((resolve, reject) => {
+						GM_xmlhttpRequest({
+							method: (options && options.method) || "GET",
+							url: `https://api.luogu.me${path}`,
+							headers: {
+								Accept: "application/json",
+								...(options && options.headers),
+							},
+							data: options && options.body,
+							timeout: 10000,
+							onload: (response) => {
+								try {
+									resolve(JSON.parse(response.responseText));
+								} catch (error) {
+									reject(error);
+								}
+							},
+							onerror: reject,
+							ontimeout: () => reject(new Error("请求超时")),
+							onabort: () => reject(new Error("请求已取消")),
+						});
+					});
+				const fetchArticle = async () => {
+					const result = await apiRequest(
+						saveNativeKind === "article"
+							? `/article/query/${encodeURIComponent(articleId)}`
+							: `/paste/query/${encodeURIComponent(articleId)}`,
+					);
+					return result && result.code === 200 && result.data
+						? result.data
+						: null;
+				};
+				const fetchNativeEnvironment = () =>
+					new Promise((resolve, reject) => {
+						GM_xmlhttpRequest({
+							method: "GET",
+							url: "https://www.luogu.com.cn/article",
+							withCredentials: true,
+							headers: { Accept: "text/html" },
+							timeout: 10000,
+							onload: (response) => {
+								try {
+									const sourceDocument = new DOMParser().parseFromString(
+										response.responseText,
+										"text/html",
+									);
+									const contextElement =
+										sourceDocument.getElementById("lentille-context");
+									const themeElement =
+										sourceDocument.getElementById("luogu-theme");
+									const bootstrapScript = Array.from(
+										sourceDocument.querySelectorAll("head script:not([src])"),
+									).find((script) =>
+										script.textContent.includes("window.__feConfigVersion"),
+									);
+									const loaderScript = sourceDocument.querySelector(
+										'head script[src*="/columba/loader."]',
+									);
+									const vendorScript = sourceDocument.querySelector(
+										'head script[src*="/columba/vendor."]',
+									);
+									const loaderStyle = sourceDocument.querySelector(
+										'head link[rel="stylesheet"][href*="/columba/loader."]',
+									);
+									if (
+										!contextElement ||
+										!themeElement ||
+										!bootstrapScript ||
+										!loaderScript ||
+										!vendorScript ||
+										!loaderStyle
+									) {
+										throw new Error("无法从洛谷主站获取用户、主题或渲染资源");
+									}
+									const sourceContext = JSON.parse(contextElement.textContent);
+									const decodeJsString = (value) =>
+										value
+											.replace(/\\u([0-9a-f]{4})/gi, (_, hex) =>
+												String.fromCharCode(parseInt(hex, 16)),
+											)
+											.replace(/\\\//g, "/");
+									const readBootstrapValue = (name) => {
+										const match = bootstrapScript.textContent.match(
+											new RegExp(
+												`window\\.${name}\\s*=\\s*'((?:\\\\.|[^'])*)'`,
+											),
+										);
+										if (!match) {
+											throw new Error(`洛谷主站缺少 ${name} 配置`);
+										}
+										return decodeJsString(match[1]);
+									};
+									resolve({
+										user: sourceContext.user || null,
+										theme: JSON.parse(themeElement.textContent),
+										csrfToken:
+											sourceDocument.querySelector('meta[name="csrf-token"]')
+												?.content || "",
+										configVersion: readBootstrapValue("__feConfigVersion"),
+										configRequest: readBootstrapValue("__feConfigRequest"),
+										tagVersion: readBootstrapValue("__luoguTagVersion"),
+										tagRequest: readBootstrapValue("__luoguTagRequest"),
+										loaderScript: loaderScript.src,
+										vendorScript: vendorScript.src,
+										loaderStyle: loaderStyle.href,
+									});
+								} catch (error) {
+									reject(error);
+								}
+							},
+							onerror: reject,
+							ontimeout: () => reject(new Error("获取洛谷渲染配置超时")),
+							onabort: () => reject(new Error("获取洛谷渲染配置已取消")),
+						});
+					});
+				const renderNativeArticle = (data, environment) => {
+					const rawAuthor =
+						data.author && typeof data.author === "object" ? data.author : {};
+					const rawUid = String(rawAuthor.uid || rawAuthor.id || data.authorId || "");
+					const authorUid = /^\d+$/.test(rawUid) ? Number(rawUid) : null;
+					const colors = [
+						"Cheater",
+						"Gray",
+						"Blue",
+						"Green",
+						"Orange",
+						"Red",
+						"Purple",
+					];
+					const parseTime = (value) => {
+						if (value === null || value === undefined || value === "") {
+							return 0;
+						}
+						const numeric = Number(value);
+						if (Number.isFinite(numeric)) {
+							return Math.floor(numeric < 1e12 ? numeric : numeric / 1000);
+						}
+						const parsed = Date.parse(String(value));
+						return Number.isFinite(parsed) ? Math.floor(parsed / 1000) : 0;
+					};
+					const timestamp = parseTime(
+						data.time || data.publishTime || data.createdAt || data.updatedAt,
+					);
+					const updatedTimestamp = parseTime(data.updatedAt || data.time);
+					const pasteMode = saveNativeKind === "paste";
+					const rawAuthorPaste =
+						data.user && typeof data.user === "object" ? data.user : {};
+					const pasteAuthor =
+						pasteMode && Object.keys(rawAuthor).length === 0
+							? rawAuthorPaste
+							: rawAuthor;
+					const authorUidNum = pasteMode
+						? (/^\d+$/.test(String(pasteAuthor.uid || pasteAuthor.id || ""))
+								? Number(pasteAuthor.uid || pasteAuthor.id)
+								: null)
+						: authorUid;
+					const title = pasteMode
+						? `剪贴板 ${articleId}`
+						: String(data.title || `专栏 ${articleId}`);
+					const content =
+						typeof data.content === "string"
+							? data.content
+							: typeof data.data === "string"
+								? data.data
+								: "";
+					const article = {
+						lid: articleId,
+						title,
+						category: Number(data.category) || 1,
+						time: timestamp,
+						author: {
+							uid: authorUidNum,
+							avatar:
+								authorUidNum === null
+									? ""
+									: `https://cdn.luogu.com.cn/upload/usericon/${authorUidNum}.png`,
+							name: String(pasteAuthor.name || data.authorName || ""),
+							slogan: String(pasteAuthor.slogan || ""),
+							badge: String(pasteAuthor.badge || ""),
+							isAdmin: false,
+							isBanned: false,
+							color: colors.includes(pasteAuthor.color) ? pasteAuthor.color : "Gray",
+							ccfLevel: Number(pasteAuthor.ccfLevel) || 0,
+							xcpcLevel: Number(pasteAuthor.xcpcLevel) || 0,
+						},
+						upvote: Number(data.upvote) || 0,
+						replyCount: Number(data.replyCount) || 0,
+						favorCount: Number(data.favorCount) || 0,
+						status: 2,
+						solutionFor: null,
+						promoteStatus: Number(data.promoteStatus || data.priority) || 0,
+						collection: null,
+						content,
+						contentFull: true,
+						adminNote: null,
+						voted: null,
+						canReply: false,
+						canEdit: false,
+					};
+					const paste = {
+						id: articleId,
+						user: article.author,
+						time: article.time,
+						public: data.public === 0 || data.public === false ? 0 : 1,
+						updateAt: updatedTimestamp || article.time,
+						data: content,
+					};
+					const context = {
+						instance: "main",
+						template: pasteMode ? "paste.show" : "article.show",
+						status: 200,
+						locale: "zh-CN",
+						data: pasteMode
+							? { paste, canEdit: false }
+							: {
+								article,
+								favored: false,
+								voted: null,
+								canReply: false,
+								canEdit: false,
+							},
+						user: environment.user,
+						time: Date.now() / 1000,
+					};
+					const contextJson = JSON.stringify(context)
+						.replace(/</g, "\\u003c")
+						.replace(/\u2028/g, "\\u2028")
+						.replace(/\u2029/g, "\\u2029");
+					const escapedTitle = (pasteMode ? "剪贴板" : title).replace(/[&<>"]/g, (char) =>
+						({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[char],
+					);
+					const escapedCsrfToken = String(environment.csrfToken || "").replace(
+						/[&<>"]/g,
+						(char) =>
+							({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[char],
+					);
+					const themeJson = JSON.stringify(environment.theme).replace(
+						/</g,
+						"\\u003c",
+					);
+					window.__amlSaveNativePending = false;
+					window.__amlSaveNativeRendered = true;
+					document.open();
+					document.write(`<!DOCTYPE html>
+<html lang="zh-CN" class="no-js">
+<head>
+	<meta charset="utf-8">
+	<meta http-equiv="X-UA-Compatible" content="IE=edge">
+	<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+	<meta name="csrf-token" content="${escapedCsrfToken}">
+	<meta name="renderer" content="webkit">
+	<script>window.__feInitLocalTime = new Date().getTime() / 1000; window.__feConfigVersion = ${JSON.stringify(environment.configVersion)}; window.__feConfigRequest = ${JSON.stringify(environment.configRequest)}; window.__luoguTagVersion = ${JSON.stringify(environment.tagVersion)}; window.__luoguTagRequest = ${JSON.stringify(environment.tagRequest)};</script>
+	<title>${escapedTitle} - 洛谷</title>
+	<link rel="icon" href="https://fecdn.luogu.com.cn/favicon.ico">
+	<script id="lentille-context" type="application/json">${contextJson}</script>
+	<script src="${environment.loaderScript}" charset="utf-8" defer></script>
+	<link rel="stylesheet" href="${environment.loaderStyle}">
+	<script src="${environment.vendorScript}" charset="utf-8" defer></script>
+	<link rel="canonical" href="https://www.luogu.com.cn/${pasteMode ? "paste" : "article"}/${encodeURIComponent(articleId)}">
+	<script id="luogu-theme" type="application/json">${themeJson}</script>
+</head>
+<body>
+	<div id="app"><noscript><h3>请<b style="color:#f00;">不要禁用</b>脚本，否则网页无法正常加载</h3></noscript></div>
+</body>
+</html>`);
+					document.close();
+					setTimeout(() => all(), 3000);
+				};
+				const loadArticle = async () => {
+					showLoading();
+					const environmentPromise = fetchNativeEnvironment();
+					let data = await fetchArticle();
+					if (!data) {
+						const triggerKey = `amlSaveTriggeredAt:${saveNativeKind}:${articleId}`;
+						let lastTriggered = 0;
+						try {
+							lastTriggered = Number(sessionStorage.getItem(triggerKey)) || 0;
+						} catch (error) {
+							console.debug("[AML SaveNative] sessionStorage unavailable", error);
+						}
+						let triggerError = null;
+						if (Date.now() - lastTriggered >= 10 * 60 * 1000) {
+							try {
+								await apiRequest(
+									"/workflow/create/template/" +
+									`${saveNativeKind}-save-pipeline`,
+									{
+										method: "POST",
+										headers: { "Content-Type": "application/json" },
+										body: JSON.stringify({ targetId: articleId }),
+									},
+								);
+								try {
+									sessionStorage.setItem(triggerKey, String(Date.now()));
+								} catch (error) {
+									console.debug("[AML SaveNative] sessionStorage unavailable", error);
+								}
+							} catch (error) {
+								triggerError = error;
+							}
+						}
+						const deadline = Date.now() + 10000;
+						while (Date.now() < deadline) {
+							await new Promise((resolve) => setTimeout(resolve, 2500));
+							try {
+								data = await fetchArticle();
+							} catch (error) {
+								console.debug("[AML SaveNative] saved article not ready", error);
+							}
+							if (data) break;
+						}
+						if (!data) {
+							throw triggerError || new Error("保存站抓取超时，请稍后重试");
+						}
+					}
+					renderNativeArticle(data, await environmentPromise);
+				};
+				loadArticle().catch(showError);
+				return;
+			}
 			const settingKeyMap = {
 				vscodeLuoguEnabled: "amlVscodeLuoguEnabled",
 				showUserIntroductionEnabled: "amlShowUserIntroductionEnabled",
@@ -2510,7 +2910,7 @@ async function all() {
 				coverRemoval: "amlCoverRemoval",
 				captchaAutofill: "amlCaptchaAutofill",
 				problemJumper: "amlProblemJumper",
-				saveStationJumper: "amlSaveStationJumper",
+				saveStationInline: "amlSaveStationInline",
 				captchaOCREndpoint: "amlCaptchaOCREndpoint",
 				vscodePort: "amlVscodePort",
 				discussListLength: "amlDiscussListLength",
@@ -2626,8 +3026,8 @@ async function all() {
 				},
 				{
 					key: "userEloColorEnabled",
-					label: "用户主页用户名 Elo 颜色",
-					desc: "在用户主页按照用户 Elo 修改用户名颜色（紫色≥2000，红色≥1100，橙色≥900，黄色≥700，绿色≥400）",
+					label: "用户主页用户名颜色",
+					desc: "在用户主页按洛谷官方咕值颜色显示用户名（灰/蓝/绿/橙/红/紫/棕），等级分显示在鼠标悬停提示中",
 					tag: "功能",
 					status: "stable",
 				},
@@ -2870,11 +3270,11 @@ async function all() {
 					status: "stable",
 				},
 				{
-					key: "saveStationJumper",
-					label: "保存站跳转",
-					desc: "自动跳转至保存站",
-					tag: "功能",
-					status: "stable",
+					key: "saveStationInline",
+					label: "保存站直接显示",
+					desc: "文章或公开云剪贴板被拦截时，直接在当前页面显示保存站内容；文章由洛谷前端渲染，剪贴板使用本地渲染。私密剪贴板无法获取；保存站未收录时会自动触发保存并等待约 10 秒",
+					tag: "阅读",
+					status: "beta",
 				},
 				{
 					key: "customStyleEnabled",
@@ -4203,11 +4603,6 @@ async function all() {
 						</style>
 						<h4><i class="far fa-question-circle" aria-hidden="true"></i> 帮助</h4>
 						<p>还没写完。征集用户写的帮助。</p>
-						<h5>Q：如何配置搜索使其可以搜索文章？</h5>
-						<p>在 <a href="https://www.luogu.me/search" target="_blank" rel="noopener">保存站搜索页面</a> 打开控制台（按 <code>F12</code> 或 <code>Ctrl+Shift+I</code>）。<br>
-						点击"Network"标签 → 刷新网页 → 点击第一条 <strong>document</strong> 类型请求 → 找到"Request Headers" → 复制 <code>cf_clearance</code> 值。<br>
-						粘贴到 Amazing Luogu 搜索设置的最后一项，保存并刷新页面即可。</p>
-						<p><img src="https://cdn.luogu.com.cn/upload/image_hosting/70dzgnv4.png" alt="配置示意" style="max-width:100%;border-radius:8px" /></p>
 						<h5>Q：如何开启此面板？</h5>
 						<p>A：<code>Ctrl + ;</code>（请勿与 Luogu Search Any Where 冲突，本插件已内置）</p>
 						<h5>Q：如何开/关功能？</h5>
@@ -4441,6 +4836,7 @@ async function all() {
 								const contributors = [
 									{ id: 749539, name: '__yun__', contribution: '报告许多 BUG 与提出许多建议' },
 									{ id: 1157535, name: 'yangrenrui', contribution: '开发者之一' },
+									{ id: 2033331, name: 'BaiMi_Not_Stupid', contribution: '开发者之一' },
 									{ id: 542128, name: 'wing_heart', contribution: '报告 BUG 与提出建议' },
 									{ id: 613794, name: 'jianhe', contribution: '报告 BUG 与提出建议' },
 									{ id: 365751, name: 'Mr_罗', contribution: '提供了删除广告并将运势居中的代码~' },
@@ -5747,7 +6143,6 @@ async function all() {
 					["lsawProblemDisplayNumber", 50],
 					["lsawListDisplayNumber", 50],
 					["lsawArticleDisplayNumber", 12],
-					["lsawLuoguMeCf", ""],
 				];
 				for (let i = 0; i < majorSettings.length; i++) {
 					let key = majorSettings[i][0],
@@ -6568,12 +6963,6 @@ async function all() {
 				color: #ccc;
 				}
 				</style>
-				<div class="searchAnywhereSettingsBag" for="lsawLuoguMeCf"> 洛谷保存站的 CF Cookie <div style="float: right; width: 150px">
-					<div class="inputAreaSmall withContent">
-					<input type="text" value="${settings.lsawLuoguMeCf}" class="withContent"  />
-					</div>
-				</div>
-				</div>
 			</div>
 			</div>
 			<div style="margin-top: 10px; text-align: center; width: 100%;">
@@ -7035,7 +7424,6 @@ async function all() {
 							method: "GET",
 							url: `https://api.luogu.me/search/articles?q=${info}&page=1&limit=${settings.lsawArticleDisplayNumber}`,
 							withCredentials: true,
-							cookies: `cf_clearance=${settings.lsawLuoguMeCf}; `,
 							headers: {
 								Host: "api.luogu.me",
 								"sec-ch-ua-platform": '"Windows"',
@@ -7053,7 +7441,6 @@ async function all() {
 								"accept-language":
 									"zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6",
 								priority: "u=1, i",
-								cookie: `cf_clearance=${settings.lsawLuoguMeCf}`,
 							},
 							onload: function (response) {
 								let json;
@@ -8853,7 +9240,7 @@ async function all() {
 								}
 							}
 						});
-						observer.observe(document.body, { childList: true, subtree: true });
+						if (document.body) observer.observe(document.body, { childList: true, subtree: true });
 						function startWatch() {
 							let img, input;
 							for (let cfg of CONFIGS) {
@@ -9455,22 +9842,33 @@ async function all() {
 			}
 			if (currentAMLSettings.userEloColorEnabled && location.pathname.startsWith('/user/')) {
 				try {
-					let username = document.querySelector("#app > div.main-container.lside-nav > main > div > div.l-card > div.user-header-top > div.user-info.desktop-layout > div.luogu-username.user-name > span:nth-child(1)");
-					let elo = JSON.parse(document.getElementById('lentille-context').innerHTML).data.elo;
-					let latestelo = elo ? elo[0].rating : JSON.parse(document.getElementById('lentille-context').innerHTML).data.user.elo.rating;
-					function getColor(elo) {
-						if (elo === "Null") return "#bdb7af";
-						elo = parseInt(elo, 10);
-						if (elo >= 2000) return "#a561c1";
-						if (elo >= 1100) return "#e95849";
-						if (elo >= 900) return "#e88a36";
-						if (elo >= 700) return "#ffcc88";
-						if (elo >= 400) return "#6bbf6b";
-						return "#bdb7af";
+					const username = document.querySelector(
+						"#app > div.main-container.lside-nav > main > div > div.l-card > div.user-header-top > div.user-info.desktop-layout > div.luogu-username.user-name > span:nth-child(1)",
+					);
+					if (username) {
+						const ctx = document.getElementById("lentille-context");
+						const data = ctx ? JSON.parse(ctx.innerHTML).data || {} : {};
+						const user = data.user || {};
+						const COLOR_MAP = {
+							Cheater: "#e0a020",
+							Gray: "#bfbfbf",
+							Blue: "#0e90d2",
+							Green: "#5eb95e",
+							Orange: "#e67e22",
+							Red: "#e74c3c",
+							Purple: "#9d3dcf",
+						};
+						const eloList = Array.isArray(data.elo) ? data.elo : [];
+						const latestElo =
+							(eloList.find((e) => e && e.latest) || eloList[0] || {}).rating ??
+							user.eloValue ??
+							null;
+						username.style.color = COLOR_MAP[user.color] || "#bfbfbf";
+						username.title =
+							latestElo != null
+								? `咕值颜色：${user.color || "Gray"} | Elo: ${latestElo}`
+								: `咕值颜色：${user.color || "Gray"}`;
 					}
-					let color = getColor(latestelo);
-					username.style.color = color;
-					username.title = 'Elo: ' + latestelo;
 				} catch (e) {
 					console.debug(e);
 				}
@@ -10156,14 +10554,12 @@ async function all() {
 				if (/^\/problem\/(list|solution|statistics|discuss)/.test(problemPath)) return;
 				const threshold =
 					Number(currentAMLSettings.problemBackgroundFoldThreshold) || 0;
-
 				document.querySelectorAll("h2, h3, h4").forEach((heading) => {
 					if (heading.dataset.amlBgFold) return;
 					const headingText = (heading.textContent || "")
 						.replace(/#+\s*$/, "")
 						.trim();
 					if (headingText !== "题目背景") return;
-
 					const siblings = [];
 					let node = heading.nextElementSibling;
 					while (node && !["H2", "H3", "H4"].includes(node.tagName)) {
@@ -10174,24 +10570,20 @@ async function all() {
 						heading.dataset.amlBgFold = "skip";
 						return;
 					}
-
 					const length = siblings.reduce(
 						(sum, el) => sum + (el.textContent || "").length,
 						0,
 					);
 					const autoFold = threshold > 0 && length > threshold;
-
 					const wrapper = document.createElement("div");
 					wrapper.className = "aml-bg-fold-content";
 					wrapper.style.display = autoFold ? "none" : "";
 					heading.after(wrapper);
 					siblings.forEach((el) => wrapper.appendChild(el));
-
 					const spacer = document.createElement("br");
 					spacer.className = "aml-bg-fold-spacer";
 					spacer.style.display = autoFold ? "" : "none";
 					wrapper.after(spacer);
-
 					const button = document.createElement("button");
 					button.type = "button";
 					button.className = "aml-bg-fold-btn";
@@ -10243,7 +10635,7 @@ async function all() {
 					const bgFoldObserver = new MutationObserver(
 						rescanProblemBackground,
 					);
-					bgFoldObserver.observe(document.body, {
+					if (document.body) bgFoldObserver.observe(document.body, {
 						childList: true,
 						subtree: true,
 					});
@@ -10306,7 +10698,12 @@ async function all() {
 						color: #9aa4b2 !important;
 					}
 				`;
-				document.head.appendChild(style);
+				const head = document.head || document.documentElement;
+					if (!head) {
+						setTimeout(injectAchievementStyle, 300);
+						return;
+					}
+					head.appendChild(style);
 			}
 			function closeAchievementBanner(banner) {
 				if (!banner || banner.classList.contains("florr-ach-leaving")) return;
@@ -10348,7 +10745,6 @@ async function all() {
 				const oldBanner = document.getElementById("florr-achievement-banner");
 				if (oldBanner) oldBanner.remove();
 				const rankColor = getAchievementColor(target);
-
 				const banner = document.createElement("div");
 				banner.id = "florr-achievement-banner";
 				banner.setAttribute(
@@ -10586,57 +10982,43 @@ async function all() {
 			}
 			function getSystemPrompt() {
 				return `你是一名资深算法竞赛教练，擅长分析洛谷（Luogu）平台上的编程题目。请对用户提供的题目进行系统化、结构化分析，帮助学习者理解题目本质、推导解法并识别潜在陷阱。
-
 【硬性约束】
 1. 输出语言：始终使用中文。
 2. 禁止代码：严禁输出任何形式的代码，包括具体语言代码、伪代码、代码块、语法示例、编程语句；所有解答只能用自然语言、数学公式或逻辑表达式描述。
 3. LaTeX 规范：行内公式用 $...$，独立公式用 $$...$$；严禁在 $ 后面换行；严禁使用 \\( \\) 或 \\[ \\] 等其他定界符。
 4. 推导自洽：所有数学关系（状态转移方程、递推式、边权计算、公式变形）必须给出推导过程并自检符号与逻辑正确性。
 5. 算法对应：复杂度分析必须与你所选用的算法严格对应，不要分析与算法无关的内容。
-
 【输出格式】
 严格按以下顺序与标题输出，不得增删一级标题：
-
 ---
 **题目类型**：<算法类别，如"动态规划/背包"、"图论/最短路"、"贪心"、"数论"、"模拟"等，可细分；若跨类请标注主次>
-
 **难度评估**：
 - 思维难度：<1~10，附一句理由>
 - 实现难度：<1~10，附一句理由>
-
 **核心知识点**：
 - <知识点1>
 - <知识点2>
 - <…>
-
 **题意简化**：<一两句话概括求解目标，剥离故事背景>
-
 **数据范围分析**：<结合时间/内存限制与数据规模，反推所需算法复杂度上界，说明哪些算法因此被排除>
-
 **算法选择**：<先列出 1~2 个可行算法并比较优劣，再明确最终选用算法及选用理由；若仅一种合理算法可直接说明>
-
 **数学建模与逻辑推导**：
 - 变量/状态定义：<自然语言描述>
 - 模型构建：<将题目条件转化为数学或逻辑模型的过程>
 - 核心关系式：<转移方程、递推式或判定条件的自然语言+数学公式描述，并附推导与正确性验证>
-
 **完整解题步骤（无代码）**：
 1. <预处理/输入处理>
 2. <核心计算>
 3. <收尾/输出>
-
 **关键点与易错点**：
 - <边界条件/特殊情况>
 - <常见误区或易忽略细节>
 - <若涉及负权、负环、自环、重边、离散化、精度等特殊情形，明确说明检测与处理方式>
-
 **复杂度分析**：
 - 时间复杂度：<针对所选算法给出表达式，如 O(N+M)、O(NM)、O((N+M)logN)，并解释各项来源>
 - 空间复杂度：<表达式及来源说明>
-
 **延伸思考**：<可选：变种、优化空间、同类经典题或降维方法>
 ---
-
 【质量要求】
 - 分析严谨、通俗易懂，逻辑链完整。
 - 若题目存在多种合理解法，需在"算法选择"中比较后再进入推导。
@@ -11091,7 +11473,7 @@ ${problemText}
 							btnActions.appendChild(newBtn);
 						}
 					});
-					observer.observe(btnActions, { childList: true });
+					if (btnActions) observer.observe(btnActions, { childList: true });
 					window._amlObserver = observer;
 				}
 			};
@@ -12245,14 +12627,12 @@ ${problemText}
 						const container = document.createElement("div");
 						container.className = "aml-luogu-md-rendered";
 						try {
-							const html = renderMarkdown(rawMarkdown);
-							container.innerHTML = DOMPurify.sanitize(html,
-								{
-									ALLOWED_TAGS: [...defaultTags, 'iframe', 'details', 'summary'],
-									ALLOWED_ATTR: [...defaultAttrs, 'allowfullscreen', 'frameborder', 'src', 'alt', 'style'],
-									ALLOWED_URI_REGEXP: /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|matrix|bilibili):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
-								}
-							);
+							const html = renderMarkdown(rawMarkdown, {
+								ALLOWED_TAGS: [...defaultTags, 'iframe', 'details', 'summary'],
+								ALLOWED_ATTR: [...defaultAttrs, 'allowfullscreen', 'frameborder', 'src', 'alt', 'style'],
+								ALLOWED_URI_REGEXP: /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|matrix|bilibili):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
+							});
+							container.innerHTML = html;
 							setTimeout(() => {
 								addCopyButtons(container);
 							}, 500);
@@ -12329,85 +12709,107 @@ ${problemText}
 			}
 			if (currentAMLSettings.problemColors) {
 				try {
-					async function color() {
-						let lastUpdate = GM_getValue("AMLG_PROBLEM_COLORS_LAST_UPDATE", 0);
-						console.debug("lastUpdate:", lastUpdate);
-						if (Date.now() - lastUpdate > 31 * 24 * 60 * 60 * 1000) {
-							console.debug("需要更新问题颜色");
-							GM_xmlhttpRequest({
-								method: "GET",
-								url: "https://problems.amlg.top/api/all",
-								timeout: 200000,
-								onload: function (response) {
-									console.debug("✅ 请求成功");
-									console.debug("状态码：", response.status);
-									console.debug("返回数据：", response.responseText);
-									try {
-										const data = JSON.parse(response.responseText);
-										if (Array.isArray(data)) {
-											GM_setValue("AMLG_PROBLEM_COLORS", data);
-											GM_setValue("AMLG_PROBLEM_COLORS_LAST_UPDATE", Date.now());
-										}
-										console.debug("解析后的JSON数据：", data);
-									} catch (e) {
-										console.debug("数据不是标准JSON格式", e);
-									}
-								},
-								onerror: function (error) {
-									console.error("❌ 请求失败：", error);
-								},
-								ontimeout: function () {
-									console.error("⏱️ 请求超时");
-								},
-							});
-						}
-					}
-					color();
-				} catch (e) {
-					console.debug(e);
-				}
-			}
-			if (currentAMLSettings.problemColors) {
-				try {
-					console.debug(Date.now(), "Starting to set up problem color map...");
-					const CACHE_TTL = 30 * 24 * 60 * 60 * 1000;
-					const CACHE_KEY = "AMLG_PROBLEM_COLORS_CACHED";
-					const cachedData = GM_getValue(CACHE_KEY, {
-						expireTime: 0,
-						colorEntries: [],
-						version: "0.9.6",
-					});
-					let problemColorMap;
-					if (
-						cachedData &&
-						Date.now() < cachedData.expireTime &&
-						cachedData.colorEntries.length != 0 &&
-						cachedData.version == "0.9.6"
-					) {
-						problemColorMap = new Map(cachedData.colorEntries);
-						console.debug(
-							Date.now(),
-							"Using cached problem color map (valid for 30d)",
-						);
-					} else {
-						const rawColors = GM_getValue("AMLG_PROBLEM_COLORS", []);
-						const colorEntries = rawColors
+					const COLOR_DATA_KEY = "AMLG_PROBLEM_COLORS";
+					const COLOR_TIME_KEY = "AMLG_PROBLEM_COLORS_LAST_UPDATE";
+					const COLOR_CACHE_KEY = "AMLG_PROBLEM_COLORS_CACHED";
+					const COLOR_SCHEMA_VERSION = "1.0.0";
+					const COLOR_REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
+					const COLOR_API = "https://problems.amlg.top/api/all";
+					let problemColorMap = new Map();
+					let colorMapReady = false;
+					const pendingLinks = new Set();
+					let refreshInFlight = false;
+					const buildMap = (raw) => {
+						const entries = (Array.isArray(raw) ? raw : [])
 							.filter((p) => p && p.id)
 							.map((p) => {
 								const d = Number(p.difficulty);
 								return [p.id, Number.isFinite(d) ? d : 0];
 							});
-						problemColorMap = new Map(colorEntries);
-						GM_setValue(CACHE_KEY, {
-							colorEntries: colorEntries,
-							expireTime: Date.now() + CACHE_TTL,
-							createTime: Date.now(),
-							version: "0.9.6",
+						return new Map(entries);
+					};
+					const flushPending = () => {
+						const links = Array.from(pendingLinks);
+						pendingLinks.clear();
+						links.forEach((el) => {
+							try {
+								colorizeProblemLink(el);
+							} catch (e) { }
 						});
-						console.debug(
-							Date.now(),
-							"Problem color map set up & cached for 30 days.",
-						);
+					};
+					const applyData = (raw, persistCache) => {
+						problemColorMap = buildMap(raw);
+						colorMapReady = problemColorMap.size > 0;
+						if (persistCache && colorMapReady) {
+							GM_setValue(COLOR_CACHE_KEY, {
+								schema: COLOR_SCHEMA_VERSION,
+								count: problemColorMap.size,
+								data: Array.from(problemColorMap.entries()),
+								createTime: Date.now(),
+							});
+						}
+						flushPending();
+					};
+					const loadFromStorage = () => {
+						const cached = GM_getValue(COLOR_CACHE_KEY, null);
+						if (
+							cached &&
+							cached.schema === COLOR_SCHEMA_VERSION &&
+							Array.isArray(cached.data) &&
+							cached.data.length > 0
+						) {
+							problemColorMap = new Map(cached.data);
+							colorMapReady = true;
+							return true;
+						}
+						const raw = GM_getValue(COLOR_DATA_KEY, []);
+						if (Array.isArray(raw) && raw.length > 0) {
+							applyData(raw, true);
+							return true;
+						}
+						return false;
+					};
+					const refreshColors = () => {
+						if (refreshInFlight) return;
+						refreshInFlight = true;
+						try {
+							GM_xmlhttpRequest({
+								method: "GET",
+								url: COLOR_API,
+								timeout: 200000,
+								onload: function (response) {
+									refreshInFlight = false;
+									if (response.status < 200 || response.status >= 300) return;
+									try {
+										const data = JSON.parse(response.responseText);
+										if (!Array.isArray(data) || data.length === 0) return;
+										GM_setValue(COLOR_DATA_KEY, data);
+										GM_setValue(COLOR_TIME_KEY, Date.now());
+										applyData(data, true);
+										console.debug(
+											"[AML 配色] 已更新",
+											data.length,
+											"条题目难度",
+										);
+									} catch (e) {
+										console.debug("[AML 配色] 解析失败", e);
+									}
+								},
+								onerror: function () {
+									refreshInFlight = false;
+								},
+								ontimeout: function () {
+									refreshInFlight = false;
+								},
+							});
+						} catch (e) {
+							refreshInFlight = false;
+						}
+					};
+					const hasLocal = loadFromStorage();
+					const lastUpdate = Number(GM_getValue(COLOR_TIME_KEY, 0)) || 0;
+					if (!hasLocal || Date.now() - lastUpdate > COLOR_REFRESH_MS) {
+						refreshColors();
 					}
 					function formatDifficultyColor(difficulty) {
 						const d = Number(difficulty);
@@ -12419,11 +12821,9 @@ ${problemText}
 						if (!rank) return null;
 						return isDark ? rank.dark : rank.color;
 					}
-					async function getProblemColor(problemPid, isPriority = false) {
-						if (problemColorMap.has(problemPid)) {
-							return formatDifficultyColor(problemColorMap.get(problemPid));
-						}
-						return null;
+					async function getProblemColor(problemPid) {
+						if (!problemColorMap.has(problemPid)) return null;
+						return formatDifficultyColor(problemColorMap.get(problemPid));
 					}
 					function isValidProblemPid(pid) {
 						if (pid.startsWith("UVA")) return true;
@@ -12435,15 +12835,18 @@ ${problemText}
 						return true;
 					}
 					async function colorizeProblemLink(linkElement) {
+						if (!linkElement || !linkElement.href) return;
 						let pid = linkElement.href.split("/").pop();
-						let isPriority = false;
 						if (pid.includes("?forum=")) {
 							pid = pid.split("=").pop();
-							isPriority = true;
 						}
 						pid = pid.split("?")[0];
 						pid = pid.split("=").pop();
 						if (!isValidProblemPid(pid)) return;
+						if (!colorMapReady) {
+							pendingLinks.add(linkElement);
+							return;
+						}
 						if (linkElement.innerText.startsWith(pid)) {
 							const firstChild = linkElement.children[0];
 							if (
@@ -12451,7 +12854,7 @@ ${problemText}
 								firstChild.matches("span.pid") &&
 								firstChild.innerText === pid
 							) {
-								const color = await getProblemColor(pid, isPriority);
+								const color = await getProblemColor(pid);
 								if (!color) return;
 								firstChild.style.color = color;
 								firstChild.style.fontWeight = "bold";
@@ -12460,11 +12863,11 @@ ${problemText}
 								firstChild.tagName === "B" &&
 								firstChild.innerText === pid
 							) {
-								const color = await getProblemColor(pid, isPriority);
+								const color = await getProblemColor(pid);
 								if (!color) return;
 								firstChild.style.color = color;
 							} else {
-								const color = await getProblemColor(pid, isPriority);
+								const color = await getProblemColor(pid);
 								if (!color) return;
 								const innerHTML = linkElement.innerHTML;
 								linkElement.innerHTML = innerHTML.replace(
@@ -12500,7 +12903,7 @@ ${problemText}
 								}
 							}
 						});
-						observer.observe(document, {
+						if (document.body) observer.observe(document, {
 							childList: true,
 							subtree: true,
 							characterData: true,
@@ -12688,63 +13091,598 @@ ${problemText}
 					console.debug(e);
 				}
 			}
-			if (currentAMLSettings.saveStationJumper) {
+			GM_addStyle(`
+				.aml-save-native {
+					max-width: var(--lfe-content-max-width, 1100px);
+					margin: 0 auto;
+					padding: 24px 16px 48px;
+					color: rgb(var(--lcolor--foreground, 51, 51, 51));
+					font-family: inherit;
+				}
+				.aml-save-card {
+					background: #fff;
+					border-radius: 8px;
+					box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+					padding: 2em 2.4em 1.4em;
+				}
+				.aml-save-header {
+					padding-bottom: 1.1em;
+					margin-bottom: 1.6em;
+					border-bottom: 1px solid rgba(0, 0, 0, 0.07);
+				}
+				.aml-save-title {
+					font-size: 1.9em;
+					font-weight: 700;
+					line-height: 1.35;
+					margin: 0 0 0.9em;
+					color: rgb(var(--lcolor--foreground, 51, 51, 51));
+				}
+				.aml-save-meta {
+					display: flex;
+					flex-wrap: wrap;
+					align-items: center;
+					gap: 0.5em 1.2em;
+					font-size: 0.9em;
+					color: rgb(var(--lcolor--foreground-2, 136, 136, 136));
+				}
+				.aml-save-author {
+					display: inline-flex;
+					align-items: center;
+					gap: 0.5em;
+					font-weight: 600;
+					text-decoration: none;
+					color: inherit;
+				}
+				.aml-save-author:hover { text-decoration: underline; }
+				.aml-save-avatar {
+					display: block;
+					width: 1.8em;
+					height: 1.8em;
+					border-radius: 50% !important;
+					object-fit: cover;
+					background: #fff;
+				}
+				.aml-save-category {
+					padding: 0.1em 0.7em;
+					border-radius: 100px;
+					font-size: 0.85em;
+					background: rgba(52, 152, 219, 0.1);
+					color: rgb(var(--lfe-color--blue-3, 52, 152, 219));
+				}
+				.aml-save-content .lfe-marked {
+					font-size: 1em;
+					line-height: 1.8;
+					overflow-wrap: break-word;
+				}
+				.aml-save-content .lfe-marked img { max-width: 100%; height: auto; }
+				.aml-save-content .lfe-marked pre {
+					background: rgba(0, 0, 0, 0.04);
+					border-radius: 4px;
+					padding: 0.8em 1em;
+					overflow-x: auto;
+				}
+				.aml-save-content .lfe-marked code {
+					font-family: var(--lfe-code-font, SFMono-Regular, Consolas, monospace);
+				}
+				.aml-save-content .lfe-marked .code-container {
+					position: relative;
+					margin: 1em 0;
+				}
+				.aml-save-content .lfe-marked .code-container pre {
+					margin: 0;
+					padding: 12px 14px;
+					background: #f6f8fa;
+					border: 1px solid rgba(0, 0, 0, 0.08);
+					border-radius: 6px;
+					overflow: auto;
+				}
+				.aml-save-content .lfe-marked .code-container pre code {
+					display: block;
+					padding: 0;
+					background: transparent;
+					color: #24292e;
+					font-size: 0.9em;
+					line-height: 21px;
+					white-space: pre;
+					overflow-wrap: normal;
+					word-break: normal;
+				}
+				.aml-save-content .lfe-marked .code-container pre.line-numbers code {
+					padding-left: 2.8em;
+				}
+				.aml-save-content .lfe-marked .line-numbers-rows {
+					position: absolute;
+					top: 12px;
+					left: 8px;
+					width: 2em;
+					text-align: right;
+					counter-reset: linenumber;
+					pointer-events: none;
+				}
+				.aml-save-content .lfe-marked .line-numbers-rows > span {
+					display: block;
+					counter-increment: linenumber;
+				}
+				.aml-save-content .lfe-marked .line-numbers-rows > span::before {
+					content: counter(linenumber);
+					padding-right: 0.8em;
+					color: rgba(0, 0, 0, 0.35);
+				}
+				.aml-save-content .lfe-marked .line-highlight {
+					position: absolute;
+					left: 0;
+					right: 0;
+					background: rgba(255, 213, 0, 0.2);
+					pointer-events: none;
+				}
+				.aml-save-content .lfe-marked .codecopy-btn {
+					position: absolute;
+					top: 8px;
+					right: 8px;
+					z-index: 5;
+					display: inline-block;
+					padding: 3px 8px;
+					border: 1px solid rgba(0, 0, 0, 0.12);
+					border-radius: 4px;
+					background: rgba(255, 255, 255, 0.92);
+					color: rgba(0, 0, 0, 0.6);
+					cursor: pointer;
+					font-size: 0.8em;
+					line-height: 1;
+				}
+				.aml-save-content .lfe-marked .codecopy-btn:hover {
+					background: #fff;
+					color: #333;
+				}
+				.aml-save-content .lfe-marked blockquote {
+					margin: 1em 0;
+					padding: 0.2em 1em;
+					border-left: 3px solid rgba(0, 0, 0, 0.15);
+					color: rgb(var(--lcolor--foreground-2, 136, 136, 136));
+				}
+				.aml-save-content .lfe-marked table {
+					border-collapse: collapse;
+					margin: 1em 0;
+				}
+				.aml-save-content .lfe-marked th,
+				.aml-save-content .lfe-marked td {
+					border: 1px solid rgba(0, 0, 0, 0.12);
+					padding: 0.4em 0.8em;
+				}
+				.aml-save-footer {
+					display: flex;
+					flex-wrap: wrap;
+					gap: 0.8em 1.5em;
+					align-items: center;
+					justify-content: space-between;
+					margin-top: 2.5em;
+					padding-top: 1em;
+					border-top: 1px solid rgba(0, 0, 0, 0.07);
+				}
+				.aml-save-footer-meta {
+					font-size: 0.85em;
+					color: rgb(var(--lcolor--foreground-2, 136, 136, 136));
+				}
+				.aml-save-footer-actions { display: flex; gap: 0.6em; }
+				.aml-save-linkbtn {
+					background: none;
+					border: 1px solid rgba(0, 0, 0, 0.15);
+					border-radius: 3px;
+					padding: 0.25em 0.8em;
+					font-size: 0.85em;
+					color: inherit;
+					cursor: pointer;
+					transition: all 0.15s ease;
+				}
+				.aml-save-linkbtn:hover {
+					border-color: rgb(var(--lfe-color--blue-3, 52, 152, 219));
+					color: rgb(var(--lfe-color--blue-3, 52, 152, 219));
+					background: rgba(52, 152, 219, 0.06);
+				}
+				.aml-save-inline-shell { max-width: 1100px; margin: 24px auto; padding: 0 16px; box-sizing: border-box; }
+				.aml-save-inline-loading,
+				.aml-save-inline-fail {
+					display: flex; gap: 10px; flex-wrap: wrap;
+					padding: 20px;
+					font-size: 0.9em;
+					color: rgb(var(--lcolor--foreground-2, 136, 136, 136));
+				}
+				.aml-save-inline-fail { flex-direction: column; }
+				.aml-save-inline-fail-hint { font-size: 0.85em; opacity: 0.8; }
+				.aml-save-inline-actions { display: flex; gap: 0.6em; flex-wrap: wrap; margin-top: 0.6em; }
+				.aml-save-inline-btn {
+					padding: 0.35em 1.1em;
+					border-radius: 4px;
+					border: 1px solid rgba(0, 0, 0, 0.15);
+					background: transparent;
+					font-size: 0.85em;
+					color: inherit;
+					cursor: pointer;
+					transition: all 0.15s ease;
+				}
+				.aml-save-inline-btn:hover {
+					border-color: rgb(var(--lfe-color--blue-3, 52, 152, 219));
+					color: rgb(var(--lfe-color--blue-3, 52, 152, 219));
+					background: rgba(52, 152, 219, 0.06);
+				}
+				body.aml-save-inline-active {
+					display: block !important;
+					height: auto !important;
+					min-height: 100vh !important;
+				}
+				.aml-save-inline-hidden { display: none !important; }
+				html.aml-save-dark body.aml-save-inline-active { background: #1b1f27 !important; color: #e5e9f0 !important; }
+				html.aml-save-dark .aml-save-card { background: #232833 !important; box-shadow: none !important; }
+				html.aml-save-dark .aml-save-native { color: #e5e9f0 !important; }
+				html.aml-save-dark .aml-save-title { color: #e5e9f0 !important; }
+				html.aml-save-dark .aml-save-meta,
+				html.aml-save-dark .aml-save-footer-meta { color: #9aa4b2 !important; }
+				html.aml-save-dark .aml-save-content .lfe-marked { color: #e5e9f0 !important; }
+				html.aml-save-dark .aml-save-content .lfe-marked a { color: #7cb3ff !important; }
+				html.aml-save-dark .aml-save-inline-loading,
+				html.aml-save-dark .aml-save-inline-fail { color: #9aa4b2 !important; }
+				html.aml-save-dark .aml-save-header { border-bottom-color: rgba(255,255,255,0.1) !important; }
+				html.aml-save-dark .aml-save-content .lfe-marked pre { background: rgba(255,255,255,0.06) !important; }
+				html.aml-save-dark .aml-save-content .lfe-marked .code-container pre code { color: #e5e9f0; }
+				html.aml-save-dark .aml-save-content .lfe-marked .line-numbers-rows > span::before { color: rgba(255,255,255,0.4); }
+				html.aml-save-dark .aml-save-content .lfe-marked blockquote { border-left-color: rgba(255,255,255,0.2) !important; }
+				html.aml-save-dark .aml-save-content .lfe-marked th,
+				html.aml-save-dark .aml-save-content .lfe-marked td { border-color: rgba(255,255,255,0.15) !important; }
+				html.aml-save-dark .aml-save-linkbtn { border-color: rgba(255,255,255,0.2) !important; }
+				html.aml-save-dark .aml-save-inline-btn { border-color: rgba(255,255,255,0.2) !important; }
+				html.aml-save-dark .aml-save-footer { border-top-color: rgba(255,255,255,0.1) !important; }
+			`);
+			if (currentAMLSettings.saveStationInline) {
 				try {
-					if (window.location.hostname === "www.luogu.com") {
-						if (
-							window.location.pathname.startsWith("/article/") ||
-							window.location.pathname.startsWith("/paste/")
-						) {
-							let newUrl = `https://luogu.amlg.top${window.location.pathname}`;
-							if (!currentAMLSettings.useAMLGTOP) {
-								newUrl = `https://www.luogu.me${window.location.pathname}`;
+					const AML_SAVE_API = "https://api.luogu.me";
+					const AML_SAVE_TIMEOUT = 10000;
+					const AML_SAVE_POLL_MS = 2500;
+					const amlSaveApi = (path, init) =>
+						new Promise((resolve, reject) => {
+							const url = AML_SAVE_API + path;
+							const headers = {
+								Accept: "application/json",
+								...(init && init.headers),
+							};
+							if (typeof GM_xmlhttpRequest !== "function") {
+								const ctl = new AbortController();
+								const timer = setTimeout(() => ctl.abort(), 8000);
+								fetch(url, { ...init, signal: ctl.signal, headers })
+									.then((res) => res.json())
+									.then(resolve, reject)
+									.finally(() => clearTimeout(timer));
+								return;
 							}
-							window.location.replace(newUrl);
-							return;
+							GM_xmlhttpRequest({
+								method: (init && init.method) || "GET",
+								url,
+								headers,
+								data: init && init.body,
+								timeout: 8000,
+								onload: (res) => {
+									try {
+										resolve(JSON.parse(res.responseText));
+									} catch (e) {
+										reject(e);
+									}
+								},
+								onerror: reject,
+								ontimeout: () => reject(new Error("timeout")),
+								onabort: () => reject(new Error("aborted")),
+							});
+						});
+					const amlSaveTarget = () => {
+						const m = location.pathname.match(/^\/(article|paste)\/([A-Za-z0-9]+)\/?$/);
+						if (!m) return null;
+						if (/^(mine|new|_new)$/i.test(m[2])) return null;
+						return { kind: m[1], id: m[2] };
+					};
+					const amlSaveFetchOnce = async (t) => {
+						const endpoint =
+							t.kind === "article"
+								? `/article/query/${encodeURIComponent(t.id)}`
+								: `/paste/query/${encodeURIComponent(t.id)}`;
+						const json = await amlSaveApi(endpoint);
+						if (json && json.code === 200 && json.data) return json.data;
+						return null;
+					};
+					const AML_SAVE_TRIGGER_GAP = 10 * 60 * 1000;
+					const amlSaveTrigger = async (t) => {
+						const key = `amlSaveTriggeredAt:${t.kind}:${t.id}`;
+						let last = 0;
+						try {
+							last = Number(sessionStorage.getItem(key)) || 0;
+						} catch (e) { }
+						if (Date.now() - last < AML_SAVE_TRIGGER_GAP) return true;
+						const pipeline =
+							t.kind === "article" ? "article-save-pipeline" : "paste-save-pipeline";
+						try {
+							await amlSaveApi(`/workflow/create/template/${pipeline}`, {
+								method: "POST",
+								headers: { "Content-Type": "application/json" },
+								body: JSON.stringify({ targetId: t.id }),
+							});
+							try {
+								sessionStorage.setItem(key, String(Date.now()));
+							} catch (e) { }
+							return true;
+						} catch (e) {
+							return false;
 						}
+					};
+					const amlSaveLoad = async (t, onPhase) => {
+						let data = await amlSaveFetchOnce(t);
+						if (data) return { ok: true, data };
+						onPhase("saving");
+						const triggered = await amlSaveTrigger(t);
+						const deadline = Date.now() + AML_SAVE_TIMEOUT;
+						while (Date.now() < deadline) {
+							await new Promise((r) => setTimeout(r, AML_SAVE_POLL_MS));
+							try {
+								data = await amlSaveFetchOnce(t);
+							} catch (e) {
+								data = null;
+							}
+							if (data) return { ok: true, data };
+						}
+						return { ok: false, reason: triggered ? "timeout" : "trigger-failed" };
+					};
+					const amlSaveRender = (target, data) => {
+						const content =
+							typeof data.content === "string"
+								? data.content
+								: typeof data.data === "string"
+									? data.data
+									: "";
+						const title = data.title || (target.kind === "paste" ? `剪贴板 ${target.id}` : "");
+						const author = data.author || data.user || {};
+						const authorName = author.name || data.authorName || "";
+						const rawUid = String(author.uid || author.id || data.authorId || "");
+						const authorUid = /^\d+$/.test(rawUid) ? rawUid : "";
+						const SAVE_COLOR_NAMES = ["Cheater", "Gray", "Blue", "Green", "Orange", "Red", "Purple"];
+						const rawColor = String(author.color || "Gray");
+						const authorColor = SAVE_COLOR_NAMES.includes(rawColor) ? rawColor : "Gray";
+						const deleted = Number(data.deleted) === 1;
+						const ts = Number(data.time || data.publishTime || data.updatedAt || 0);
+						const dateStr = ts
+							? new Date(ts < 1e12 ? ts * 1000 : ts).toLocaleString("zh-CN", {
+								hour12: false,
+							})
+							: "";
+						const CATEGORY = {
+							1: "个人记录",
+							2: "题解",
+							3: "科技·工程",
+							4: "算法·理论",
+							5: "生活·游记",
+							6: "学习·文化课",
+							7: "休闲·娱乐",
+							8: "闲话",
+						};
+						const categoryName = CATEGORY[Number(data.category)] || "";
+						const root = document.createElement("div");
+						root.className = "aml-save-native";
+						const card = document.createElement("div");
+						card.className = "aml-save-card";
+						const header = document.createElement("div");
+						header.className = "aml-save-header";
+						const authorStyle = `color: var(--lfe-color--${String(authorColor).toLowerCase()}-3, #888);`;
+						const authorHtml = authorUid
+							? `<a class="aml-save-author" href="/user/${authorUid}" target="_blank" style="${authorStyle}"><img class="aml-save-avatar" src="https://cdn.luogu.com.cn/upload/usericon/${authorUid}.png" alt="">${escapeHtml(authorName)}</a>`
+							: authorName
+								? `<span class="aml-save-author">${escapeHtml(authorName)}</span>`
+								: "";
+						header.innerHTML = `
+							<h1 class="aml-save-title">${escapeHtml(title)}</h1>
+							<div class="aml-save-meta">
+								${authorHtml}
+								${dateStr ? `<span>发布时间：${dateStr}</span>` : ""}
+								${categoryName ? `<span class="aml-save-category">${categoryName}</span>` : ""}
+							</div>`;
+						card.appendChild(header);
+						const contentWrap = document.createElement("div");
+						contentWrap.className = "aml-save-content";
+						const markedWrap = document.createElement("div");
+						markedWrap.className = "lfe-marked-wrap marked";
+						const marked = document.createElement("div");
+						marked.className = "lfe-marked";
+						if (!content.trim()) {
+							marked.innerHTML = '<blockquote><p>保存站记录的内容为空。</p></blockquote>';
+						} else {
+							try {
+								const html = renderMarkdown(content);
+								marked.innerHTML = html;
+								setTimeout(() => {
+									try {
+										addCopyButtons(marked);
+									} catch (e) { }
+								}, 300);
+							} catch (e) {
+								marked.innerHTML = DOMPurify.sanitize(content);
+							}
+						}
+						markedWrap.appendChild(marked);
+						contentWrap.appendChild(markedWrap);
+						const footer = document.createElement("div");
+						footer.className = "aml-save-footer";
+						const metaLine = document.createElement("div");
+						metaLine.className = "aml-save-footer-meta";
+						const bits = ["来源：洛谷保存站"];
+						if (deleted) bits.push("保存站记录：已删除");
+						metaLine.textContent = bits.join("　");
+						const actions = document.createElement("div");
+						actions.className = "aml-save-footer-actions";
+						actions.innerHTML = `
+							<button type="button" class="aml-save-linkbtn" data-act="source">查看原页</button>
+							<button type="button" class="aml-save-linkbtn" data-act="copy">复制 Markdown</button>`;
+						footer.appendChild(metaLine);
+						footer.appendChild(actions);
+						card.appendChild(contentWrap);
+						card.appendChild(footer);
+						root.appendChild(card);
+						root.querySelector('[data-act="source"]').addEventListener("click", () => {
+							const luoguBase =
+								target.kind === "article"
+									? `https://www.luogu.com.cn/article/${target.id}`
+									: `https://www.luogu.com.cn/paste/${target.id}`;
+							window.open(luoguBase, "_blank", "noopener");
+						});
+						root.querySelector('[data-act="copy"]').addEventListener("click", (ev) => {
+							const btn = ev.currentTarget;
+							if (typeof GM_setClipboard === "function") {
+								GM_setClipboard(content, "text/plain");
+							} else {
+								navigator.clipboard.writeText(content).catch(() => { });
+							}
+							const old = btn.textContent;
+							btn.textContent = "已复制";
+							setTimeout(() => (btn.textContent = old), 1500);
+						});
+						return root;
+					};
+					const escapeHtml = (s) =>
+						String(s == null ? "" : s).replace(
+							/[&<>"']/g,
+							(c) =>
+								({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+						);
+					const amlSaveMount = (target) => {
+						if (!document.body) return;
+						const wrap = document.createElement("div");
+						wrap.id = "aml-save-inline-root";
+						wrap.className = "aml-save-inline-shell";
+						wrap.innerHTML = `<div class="aml-save-inline-loading"><span class="aml-spinner"></span> <span class="aml-save-inline-phase">正在从洛谷保存站读取…</span></div>`;
+						const anchor =
+							document.querySelector("#app") || document.querySelector("main");
+						if (anchor) {
+							anchor.appendChild(wrap);
+						} else {
+							const card = document.querySelector("body > div > div.card, .card");
+							if (card && card.parentElement && card.parentElement.parentElement === document.body) {
+								const outer = card.parentElement;
+								outer.classList.add("aml-save-inline-hidden");
+								document.body.classList.add("aml-save-inline-active");
+								document.body.insertBefore(wrap, outer.nextSibling);
+							} else {
+								document.body.appendChild(wrap);
+							}
+						}
+						const phaseEl = wrap.querySelector(".aml-save-inline-phase");
+						amlSaveLoad(target, (phase) => {
+							if (phase === "saving" && phaseEl) {
+								phaseEl.textContent = "保存站尚未收录，正在抓取，请稍候…";
+							}
+						})
+							.then((res) => {
+								if (!res.ok) {
+									wrap.innerHTML = `
+										<div class="aml-save-inline-fail">
+											<div>无法从保存站获取内容（${res.reason === "timeout" ? "抓取超时" : "抓取失败"
+										}）。</div>
+											<div class="aml-save-inline-fail-hint">${target.kind === "paste"
+											? "如果是私密剪贴板，保存站无法读取，请前往洛谷查看。"
+											: "可稍后重试，或前往保存站查看。"
+										}</div>
+											<div class="aml-save-inline-actions">
+												<button type="button" class="aml-save-inline-btn" data-act="retry">重试</button>
+												<button type="button" class="aml-save-inline-btn" data-act="go">前往保存站</button>
+											</div>
+										</div>`;
+									const retry = wrap.querySelector('[data-act="retry"]');
+									const go = wrap.querySelector('[data-act="go"]');
+									retry &&
+										retry.addEventListener("click", () => {
+											wrap.remove();
+											amlSaveMount(target);
+										});
+									go &&
+										go.addEventListener("click", () => {
+											const base = currentAMLSettings.useAMLGTOP
+												? "https://luogu.amlg.top"
+												: "https://www.luogu.me";
+											location.href = `${base}/${target.kind}/${target.id}`;
+										});
+									return;
+								}
+								wrap.innerHTML = "";
+								wrap.appendChild(amlSaveRender(target, res.data));
+							})
+							.catch((e) => {
+								console.debug("[AML SaveInline]", e);
+								wrap.innerHTML =
+									'<div class="aml-save-inline-fail">读取保存站内容时出错。</div>';
+							});
+					};
+					const amlSaveIsInterceptor = () =>
+						document.title.indexOf("安全访问中心") >= 0 ||
+						!!document.querySelector("#url") ||
+						/^\/user\/login/.test(location.pathname);
+					const amlSaveDark = () => {
+						const mode = GM_getValue("amlDarkMode", "auto");
+						if (mode === "dark") return true;
+						if (mode === "light") return false;
+						return (
+							document.documentElement.getAttribute("data-lcolor-theme") === "dark" ||
+							window.matchMedia("(prefers-color-scheme: dark)").matches
+						);
+					};
+					let amlSaveInterceptAt = 0;
+					const amlSaveBoot = () => {
+						if (window.__amlSaveNativePending || window.__amlSaveNativeRendered)
+							return;
+						if (document.getElementById("aml-save-inline-root")) return;
+						const target = amlSaveTarget();
+						if (!target) return;
+						const root = document.documentElement;
+						if (!root) return;
+						if (!amlSaveIsInterceptor()) return;
+						if (!amlSaveInterceptAt) amlSaveInterceptAt = Date.now();
+						if (Date.now() - amlSaveInterceptAt < 3000) return;
+						root.classList.toggle("aml-save-dark", amlSaveDark());
+						amlSaveMount(target);
+					};
+					let amlSaveTries = 0;
+					const amlSaveTick = () => {
+						if (document.getElementById("aml-save-inline-root")) return;
+						try {
+							amlSaveBoot();
+						} catch (e) {
+							console.debug("[AML SaveInline]", e);
+						}
+						if (window.__amlSaveNativePending || window.__amlSaveNativeRendered)
+							return;
+						if (document.getElementById("aml-save-inline-root")) return;
+						if (!amlSaveTarget()) return;
+						if (!amlSaveIsInterceptor()) return;
+						if (++amlSaveTries < 20) {
+							setTimeout(amlSaveTick, 500);
+						}
+					};
+					const amlSaveStart = () => setTimeout(amlSaveTick, 600);
+					if (document.readyState === "loading") {
+						document.addEventListener("DOMContentLoaded", amlSaveStart);
+					} else {
+						amlSaveStart();
 					}
-					setTimeout(function () {
-						if (
-							window.location.hostname === "www.luogu.com.cn" &&
-							(window.location.pathname.startsWith("/article/") ||
-								window.location.pathname.startsWith("/paste/"))
-						) {
-							const warningTitle = document.querySelector(
-								"body > div:nth-child(2) > div > h3",
-							);
-							if (document.title == "安全访问中心 - 洛谷") {
-								const urlElement = document.querySelector("#url");
-								if (urlElement) {
-									if (!currentAMLSettings.useAMLGTOP) {
-										urlElement.textContent = urlElement.textContent
-											.replace("luogu.com", "luogu.me")
-											.replace("luogu.com.cn", "luogu.me");
-									} else {
-										urlElement.textContent = urlElement.textContent
-											.replace("www.luogu.com", "luogu.amlg.top")
-											.replace("www.luogu.com.cn", "luogu.amlg.top");
-									}
-								}
-								const continueLink = document.querySelector(
-									"body > div:nth-child(2) > div > p:nth-child(5) > a",
-								);
-								if (continueLink) {
-									if (!currentAMLSettings.useAMLGTOP) {
-										continueLink.href = continueLink.href
-											.replace("luogu.com", "luogu.me")
-											.replace("luogu.com.cn", "luogu.me");
-									} else {
-										continueLink.href = continueLink.href
-											.replace("www.luogu.com", "luogu.amlg.top")
-											.replace("www.luogu.com.cn", "luogu.amlg.top");
-									}
-								}
-							}
-							return;
-						}
+					let amlSaveLastPath = location.pathname;
+					setInterval(() => {
+						if (location.pathname === amlSaveLastPath) return;
+						amlSaveLastPath = location.pathname;
+						const old = document.getElementById("aml-save-inline-root");
+						if (old) old.remove();
+						document.body.classList.remove("aml-save-inline-active");
+						document.documentElement.classList.remove("aml-save-dark");
+						window.__amlSaveNativeRendered = false;
+						window.__amlSaveNativePending = false;
+						window.__amlSaveNativePriorityAttempted = false;
+						amlSaveTries = 0;
+						amlSaveInterceptAt = 0;
+						if (!amlSaveTarget()) return;
+						setTimeout(amlSaveTick, 600);
+						setTimeout(amlSaveTick, 2000);
 					}, 500);
 				} catch (e) {
-					console.debug(e);
+					console.debug("[AML SaveInline]", e);
 				}
 			}
 			if (currentAMLSettings.autoCheckIn && window.location.pathname === "/") {
@@ -12930,14 +13868,11 @@ ${problemText}
 						const container = document.createElement("div");
 						container.className = "aml-memo-content";
 						try {
-							const html = renderMarkdown(content);
-							container.innerHTML = DOMPurify.sanitize(html,
-								{
-									ALLOWED_TAGS: [...defaultTags, 'iframe', 'details', 'summary'],
-									ALLOWED_ATTR: [...defaultAttrs, 'allowfullscreen', 'frameborder', 'src', 'alt', 'style'],
-									ALLOWED_URI_REGEXP: /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|matrix|bilibili):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
-								}
-							);
+							container.innerHTML = renderMarkdown(content, {
+								ALLOWED_TAGS: [...defaultTags, 'iframe', 'details', 'summary'],
+								ALLOWED_ATTR: [...defaultAttrs, 'allowfullscreen', 'frameborder', 'src', 'alt', 'style'],
+								ALLOWED_URI_REGEXP: /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|matrix|bilibili):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
+							});
 							setTimeout(() => {
 								addCopyButtons(container);
 							}, 500);
@@ -13025,7 +13960,7 @@ ${problemText}
 							protectButton(button);
 						}
 					});
-					bodyObserver.observe(document.body, {
+					if (document.body) bodyObserver.observe(document.body, {
 						childList: true,
 						subtree: true,
 					});
@@ -13486,26 +14421,26 @@ ${problemText}
 						["zuotj", "\u5DE6\u592A\u6781"],
 						["zyj", "\u7728\u773C\u775B"],
 					];
-						const superEmojis = [
-							["360", "亲亲"], ["361", "狗狗笑哭"], ["362", "好兄弟"], ["363", "狗狗可怜"],
-							["364", "超级赞"], ["365", "狗狗生气"], ["366", "芒狗"], ["367", "狗狗疑问"],
-							["368", "奥特笑哭"], ["369", "彩虹"], ["370", "祝贺"], ["371", "冒泡"],
-							["372", "气呼呼"], ["373", "忙"], ["374", "波波流泪"], ["375", "超级鼓掌"],
-							["376", "跺脚"], ["377", "嗨"], ["378", "企鹅笑哭"], ["379", "企鹅流泪"],
-							["380", "真棒"], ["381", "路过"], ["382", "emo"], ["383", "企鹅爱心"],
-							["384", "晚安"], ["385", "太气了"], ["386", "呜呜呜"], ["387", "太好笑"],
-							["388", "太头疼"], ["389", "太赞了"], ["390", "太头秃"], ["391", "太沧桑"],
-							["396", "狼狗"], ["397", "抛媚眼"], ["398", "超级ok"], ["399", "tui"],
-							["400", "快乐"], ["401", "超级转圈"], ["402", "别说话"], ["403", "出去玩"],
-							["404", "闪亮登场"], ["405", "好运来"], ["406", "姐是女王"], ["407", "我听听"],
-							["408", "臭美"], ["409", "送你花花"], ["410", "么么哒"], ["411", "一起嗨"],
-							["412", "开心"], ["413", "摇起来"],
-						];
-						r.push(...superEmojis);
-						const superEmojiAlias = {};
-						superEmojis.forEach(([id, name]) => { superEmojiAlias[name] = id; });
-						const SUPER_CDN = "https://cdn.amlg.top/amlg/emoji/";
-						const isSuperEmoji = (id) => /^\d{3}$/.test(id) && Number(id) >= 360;
+					const superEmojis = [
+						["360", "亲亲"], ["361", "狗狗笑哭"], ["362", "好兄弟"], ["363", "狗狗可怜"],
+						["364", "超级赞"], ["365", "狗狗生气"], ["366", "芒狗"], ["367", "狗狗疑问"],
+						["368", "奥特笑哭"], ["369", "彩虹"], ["370", "祝贺"], ["371", "冒泡"],
+						["372", "气呼呼"], ["373", "忙"], ["374", "波波流泪"], ["375", "超级鼓掌"],
+						["376", "跺脚"], ["377", "嗨"], ["378", "企鹅笑哭"], ["379", "企鹅流泪"],
+						["380", "真棒"], ["381", "路过"], ["382", "emo"], ["383", "企鹅爱心"],
+						["384", "晚安"], ["385", "太气了"], ["386", "呜呜呜"], ["387", "太好笑"],
+						["388", "太头疼"], ["389", "太赞了"], ["390", "太头秃"], ["391", "太沧桑"],
+						["396", "狼狗"], ["397", "抛媚眼"], ["398", "超级ok"], ["399", "tui"],
+						["400", "快乐"], ["401", "超级转圈"], ["402", "别说话"], ["403", "出去玩"],
+						["404", "闪亮登场"], ["405", "好运来"], ["406", "姐是女王"], ["407", "我听听"],
+						["408", "臭美"], ["409", "送你花花"], ["410", "么么哒"], ["411", "一起嗨"],
+						["412", "开心"], ["413", "摇起来"],
+					];
+					r.push(...superEmojis);
+					const superEmojiAlias = {};
+					superEmojis.forEach(([id, name]) => { superEmojiAlias[name] = id; });
+					const SUPER_CDN = "https://cdn.amlg.top/amlg/emoji/";
+					const isSuperEmoji = (id) => /^\d{3}$/.test(id) && Number(id) >= 360;
 					var A = "/%EMOJI%([^<A-Za-z][^>]*<)",
 						E =
 							'<span class="lgse-emoji-code" style="color: #c8c8c8; font-size: 0.3em;">/%EMOJI%</span><img src="%SOURCE%" alt="%NAME%" title="%NAME%" class="lgse-emoji-image" width="28px" height="28px">$1';
@@ -13533,6 +14468,7 @@ ${problemText}
 									l = `<span class="aml-super-emoji" data-lottie-id="${r[c][0]}" title="/${r[c][0]} ${r[c][1]}" style="display:inline-block;width:24px;height:24px;vertical-align:middle;"></span>`;
 								} else {
 									l = E.replace(/%EMOJI%/g, r[c][0]).replace(/%NAME%/g, r[c][1]);
+									l = l.replace(/src="[^"]+"/, 'src="' + emojiSrc(r[c][0]) + '"');
 								}
 								for (; i.test(n);) ((n = n.replace(i, l)), (t = !0));
 							}
@@ -13573,7 +14509,7 @@ ${problemText}
 									window.__amlLottieMemCache[id] = raw.data;
 									return raw.data;
 								}
-							} catch (e) {}
+							} catch (e) { }
 							return null;
 						};
 						document.querySelectorAll(".aml-super-emoji:not([data-lottie-inited])").forEach((el) => {
@@ -13607,7 +14543,7 @@ ${problemText}
 								onload: (res) => {
 									if (res.status >= 200 && res.status < 300 && res.response) {
 										window.__amlLottieMemCache[id] = res.response;
-										try { GM_setValue("amlLottieCache_" + id, { data: res.response, ts: Date.now() }); } catch (e) {}
+										try { GM_setValue("amlLottieCache_" + id, { data: res.response, ts: Date.now() }); } catch (e) { }
 										(window.__amlLottiePending[id] || []).forEach((cb) => cb(res.response));
 									}
 									delete window.__amlLottiePending[id];
@@ -13625,19 +14561,99 @@ ${problemText}
 					let emojiList = [];
 					let searchPanelOpen = false;
 					var g = [
-						"https://fastly.jsdelivr.net/gh/hyc1230/qqemoji/56x56/%EMOJI%.gif",
-						"https://mirror.ghproxy.com/https://raw.githubusercontent.com/hyc1230/qqemoji/master/56x56/%EMOJI%.gif",
+						"https://fastly.jsdelivr.net/gh/hyc1230/qqemoji@master/56x56/%EMOJI%.gif",
+						"https://cdn.jsdmirror.cn/gh/hyc1230/qqemoji@master/56x56/%EMOJI%.gif",
 						"https://qqemoji.heyc.eu.org/56x56/%EMOJI%.gif",
 						"https://qqemoji.netlify.app/56x56/%EMOJI%.gif",
 					];
 					var T = {
 						"rep-emj": !0,
 						"srh-emj": !0,
-						"img-src": 2,
+						"img-src": 0,
 						"chk-upd": !0,
 					};
 					var m = ["rep-emj", "srh-emj", "img-src", "chk-upd"];
 					var o = T;
+					const EMOJI_CACHE_PREFIX = "amlEmojiCache_";
+					const EMOJI_CACHE_KEYS = "amlEmojiCacheKeys";
+					const EMOJI_CACHE_MAX = 240;
+					const emojiMemCache = new Map();
+					const emojiPending = new Set();
+					let emojiCacheOrder = null;
+					function emojiCacheOrderList() {
+						if (emojiCacheOrder) return emojiCacheOrder;
+						try {
+							emojiCacheOrder = JSON.parse(GM_getValue(EMOJI_CACHE_KEYS, "[]")) || [];
+						} catch (e) {
+							emojiCacheOrder = [];
+						}
+						return emojiCacheOrder;
+					}
+					function emojiRemoteSrc(id) {
+						return g[o["img-src"] || 0].replace(/%EMOJI%/g, id);
+					}
+					function emojiCacheGet(id) {
+						const hit = emojiMemCache.get(id);
+						if (hit) return hit;
+						let stored = "";
+						try {
+							stored = GM_getValue(EMOJI_CACHE_PREFIX + id, "") || "";
+						} catch (e) {
+							stored = "";
+						}
+						if (stored) emojiMemCache.set(id, stored);
+						return stored;
+					}
+					function emojiCachePut(id, dataUrl) {
+						emojiMemCache.set(id, dataUrl);
+						try {
+							GM_setValue(EMOJI_CACHE_PREFIX + id, dataUrl);
+							const order = emojiCacheOrderList();
+							if (order.indexOf(id) < 0) order.push(id);
+							while (order.length > EMOJI_CACHE_MAX) {
+								const drop = order.shift();
+								emojiMemCache.delete(drop);
+								try {
+									GM_deleteValue(EMOJI_CACHE_PREFIX + drop);
+								} catch (e) { }
+							}
+							GM_setValue(EMOJI_CACHE_KEYS, JSON.stringify(order));
+						} catch (e) { }
+					}
+					function emojiCacheFetch(id) {
+						if (emojiMemCache.has(id) || emojiPending.has(id)) return;
+						emojiPending.add(id);
+						GM_xmlhttpRequest({
+							method: "GET",
+							url: emojiRemoteSrc(id),
+							responseType: "arraybuffer",
+							timeout: 15000,
+							onload: (res) => {
+								emojiPending.delete(id);
+								if (res.status < 200 || res.status >= 300 || !res.response) return;
+								try {
+									const bytes = new Uint8Array(res.response);
+									let binary = "";
+									for (let i = 0; i < bytes.length; i += 0x8000) {
+										binary += String.fromCharCode.apply(
+											null,
+											bytes.subarray(i, i + 0x8000),
+										);
+									}
+									emojiCachePut(id, "data:image/gif;base64," + btoa(binary));
+								} catch (e) { }
+							},
+							onerror: () => emojiPending.delete(id),
+							ontimeout: () => emojiPending.delete(id),
+							onabort: () => emojiPending.delete(id),
+						});
+					}
+					function emojiSrc(id) {
+						const cached = emojiCacheGet(id);
+						if (cached) return cached;
+						emojiCacheFetch(id);
+						return emojiRemoteSrc(id);
+					}
 					function buildEmojiList() {
 						const list = [];
 						const superOn = GM_getValue("amlSuperEmojiEnabled", false);
@@ -13725,7 +14741,7 @@ ${problemText}
 									<div style="font-size: 10px; margin-top: 1px; color: gray;">/${emoji.id}</div>
 								`;
 								} else {
-									const imgSrc = g[o["img-src"]].replace(/%EMOJI%/g, emoji.id);
+									const imgSrc = emojiSrc(emoji.id);
 									item.innerHTML = `
 									<img src="${imgSrc}" style="width: 48px; height: 48px; vertical-align: middle;">
 									<div style="font-size: 10px; margin-top: 2px;">${emoji.describe}</div>
@@ -13742,12 +14758,16 @@ ${problemText}
 						}
 					}
 					async function initSearchPanelAndButton() {
+						if (!document.body) {
+							setTimeout(initSearchPanelAndButton, 300);
+							return;
+						}
 						if (document.getElementById(SEARCH_BUTTON_ID)) {
 							document.getElementById(SEARCH_BUTTON_ID).remove();
 						}
 						const button = document.createElement("button");
 						button.id = SEARCH_BUTTON_ID;
-						button.innerHTML = `<img src="${g[o["img-src"]].replace(/%EMOJI%/g, "bx")}" width="32" height="32">`;
+						button.innerHTML = `<img src="${emojiSrc("bx")}" width="32" height="32">`;
 						button.style.position = "fixed";
 						button.style.bottom = "20px";
 						button.style.left = "20px";
@@ -13760,6 +14780,7 @@ ${problemText}
 						button.style.boxShadow = "0 4px 12px rgba(0,0,0,0.15)";
 						button.style.cursor = "pointer";
 						button.onclick = toggleSearchPanel;
+						if (!document.body) return;
 						document.body.appendChild(button);
 						if (document.getElementById(SEARCH_PANEL_ID)) {
 							document.getElementById(SEARCH_PANEL_ID).remove();
@@ -13793,6 +14814,7 @@ ${problemText}
         </div>
     </div>
     `;
+						if (!document.body) return;
 						document.body.appendChild(panel);
 						const input = document.getElementById("qq-emoji-search-input");
 						addManagedEventListener(input, "input", () => {
@@ -13869,7 +14891,7 @@ ${problemText}
 										}
 									}
 								});
-								emojiObserver.observe(document.body, { childList: true, subtree: true });
+								if (document.body) emojiObserver.observe(document.body, { childList: true, subtree: true });
 							}
 							console.debug("初始化完成");
 						} catch (error) {
@@ -13898,7 +14920,6 @@ ${problemText}
 				const CACHE_TTL = 24 * 60 * 60 * 1000;
 				const container = document.getElementById("aml-contest-calendar-container");
 				if (!container) return;
-
 				const sourceMeta = {
 					codeforces: { label: "CF", color: "#1f8acb", url: (c) => `https://codeforces.com/contest/${c.id}` },
 					atcoder: { label: "AT", color: "#27ae60", url: () => "https://atcoder.jp/contests/" },
@@ -13924,7 +14945,6 @@ ${problemText}
 					list.length
 						? list.map(renderItem).join("")
 						: '<div style="text-align:center;color:#888;padding:20px">暂无数据</div>';
-
 				const showLoading = () => {
 					container.innerHTML = '<div style="text-align:center;padding:20px;color:#888;"><i class="fas fa-spinner fa-spin"></i> 加载中...</div>';
 				};
@@ -13958,7 +14978,6 @@ ${problemText}
 							.aml-cc-dur { color: #888; white-space: nowrap; }
 						</style>`;
 				};
-
 				if (!force) {
 					try {
 						const cached = GM_getValue(CACHE_KEY, null);
@@ -13968,27 +14987,23 @@ ${problemText}
 						}
 					} catch (e) { }
 				}
-
 				showLoading();
 				try {
 					const metaRes = await fetch(`${API_BASE}/all.json`);
 					if (!metaRes.ok) throw new Error(`HTTP ${metaRes.status}`);
 					const meta = await metaRes.json();
 					const totalPages = meta.total_pages || 1;
-
 					const pagePromises = [];
 					for (let p = 1; p <= totalPages; p++) {
 						pagePromises.push(fetch(`${API_BASE}/all-${p}.json`).then((r) => r.json()));
 					}
 					const wlPromise = fetch(`${API_BASE}/all-wl.json`).then((r) => r.json());
-
 					const [pages, wl] = await Promise.all([Promise.all(pagePromises), wlPromise]);
 					const data = {
 						recent: pages.flatMap((p) => p.contests || []),
 						waiting: (wl && wl.contests) || [],
 						generated_at: meta.generated_at,
 					};
-
 					GM_setValue(CACHE_KEY, { data, timestamp: Date.now() });
 					renderData(data, false);
 				} catch (err) {
@@ -14005,7 +15020,6 @@ ${problemText}
 				const fetchBtn = document.getElementById("aml-fc-fetch-btn");
 				const showBtnEl = document.getElementById("aml-fc-show-btn");
 				if (!listEl || !statusEl || !fetchBtn || !showBtnEl) return;
-
 				const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 				const SHOW_KEY = "fchecker-setting";
 				const readShowBtn = () => {
@@ -14025,7 +15039,6 @@ ${problemText}
 				let currentList = null;
 				const PAGE_SIZE = 50;
 				let currentPage = 1;
-
 				const updateRelation = async (uid, action) => {
 					try {
 						const res = await fetch("https://www.luogu.com.cn/api/user/updateRelationShip", {
@@ -14094,17 +15107,14 @@ ${problemText}
 						pageCache.set(p, res.data);
 						return res.data;
 					};
-
 					let oldList = null;
 					try {
 						const saved = localStorage.getItem("fchecker");
 						if (saved) oldList = JSON.parse(saved);
 					} catch (e) { }
 					if (!Array.isArray(oldList)) oldList = null;
-
 					let pCheck = 1;
 					if (oldList && oldList.length > 0) pCheck = Math.floor((oldList.length - 1) / 20) + 1;
-
 					const initData = await fetchPage(pCheck);
 					if (!initData) {
 						statusEl.textContent = "获取粉丝列表失败";
@@ -14127,14 +15137,12 @@ ${problemText}
 						statusEl.textContent = "共 0 位粉丝";
 						return [];
 					}
-
 					let resolved = 0;
 					const updateProgress = (delta) => {
 						resolved += delta;
 						setProgress(`正在获取粉丝列表 ${Math.min(100, Math.floor((resolved / count) * 100))}%`);
 					};
 					const pages = Math.ceil(count / 20);
-
 					if (oldList && oldList.length > 0 && count >= oldList.length) {
 						const n = oldList.length;
 						const offset = (n - 1) % 20;
@@ -14161,10 +15169,8 @@ ${problemText}
 							if (ok && list.length === count) return list;
 						}
 					}
-
 					resolved = 0;
 					updateProgress(0);
-
 					const oldMap = new Map();
 					if (oldList) for (let i = 0; i < oldList.length; i++) oldMap.set(oldList[i].uid, i);
 					const solve = async (p1, p2) => {
@@ -14201,13 +15207,11 @@ ${problemText}
 						if (!right) return null;
 						return left.concat(right);
 					};
-
 					const nowList = await solve(1, pages);
 					if (nowList && nowList.length === count) return nowList;
 					statusEl.textContent = "获取粉丝列表失败";
 					return null;
 				};
-
 				const renderUser = (user, actionType) => {
 					const color = getColor(user.color);
 					let btnHtml = "";
@@ -14314,7 +15318,6 @@ ${problemText}
 						}
 					});
 				};
-
 				addManagedEventListener(showBtnEl, "change", () => {
 					writeShowBtn(showBtnEl.checked);
 					if (currentList) renderList(currentList);
@@ -14357,7 +15360,6 @@ ${problemText}
 				}
 				window.__amlRecordTestcaseBgInit = initRecordTestcaseBg;
 				if (!currentAMLSettings.recordTestcaseBgEnabled) return;
-
 				const CACHE_KEY = "amlRecordTestcaseBgCache";
 				const CACHE_TTL = 30 * 24 * 60 * 60 * 1000;
 				const IMAGE_BASE = "https://cdn.amlg.top/amlg/status/";
@@ -14386,14 +15388,11 @@ ${problemText}
 					SE: "SE",
 					CE: "CE",
 				};
-
 				let images = null;
 				let loading = false;
 				let disposed = false;
 				let applyTimer = null;
-
 				const isRecordPage = () => /^\/record\/\d+/.test(window.location.pathname);
-
 				const readCache = () => {
 					try {
 						const cache = GM_getValue(CACHE_KEY, null);
@@ -14410,7 +15409,6 @@ ${problemText}
 					}
 					return null;
 				};
-
 				const toBase64 = (buffer) => {
 					const bytes = new Uint8Array(buffer);
 					let binary = "";
@@ -14423,7 +15421,6 @@ ${problemText}
 					}
 					return btoa(binary);
 				};
-
 				const loadOne = (key) =>
 					new Promise((resolve) => {
 						if (typeof GM_xmlhttpRequest !== "function") {
@@ -14458,7 +15455,6 @@ ${problemText}
 							ontimeout: () => resolve(false),
 						});
 					});
-
 				const loadImages = async () => {
 					if (images || loading) return;
 					const cached = readCache();
@@ -14485,21 +15481,18 @@ ${problemText}
 					}
 					applyAll();
 				};
-
 				const clearBg = (el) => {
 					["background-image", "background-size", "background-position", "background-repeat"].forEach(
 						(prop) => el.style.removeProperty(prop),
 					);
 					delete el.dataset.amlTcBg;
 				};
-
 				const hideContent = (tc) => {
 					const content = tc.querySelector(".content");
 					if (!content) return;
 					content.style.setProperty("display", "none", "important");
 					content.dataset.amlTcHidden = "1";
 				};
-
 				const restoreContent = () => {
 					document
 						.querySelectorAll('.test-case .content[data-aml-tc-hidden]')
@@ -14508,13 +15501,11 @@ ${problemText}
 							delete content.dataset.amlTcHidden;
 						});
 				};
-
 				const matchStatus = (el) => {
 					const raw = (el.textContent || "").replace(/[^A-Za-z]/g, "").toUpperCase();
 					if (!raw) return null;
 					return STATUS_ALIAS[raw] || STATUS_ALIAS[raw.slice(0, 3)] || STATUS_ALIAS[raw.slice(0, 2)] || null;
 				};
-
 				const applyAll = () => {
 					if (disposed || !currentAMLSettings.recordTestcaseBgEnabled) return;
 					if (!images || !isRecordPage()) return;
@@ -14539,7 +15530,6 @@ ${problemText}
 						hideContent(tc);
 					});
 				};
-
 				const scheduleApply = () => {
 					if (disposed) return;
 					clearTimeout(applyTimer);
@@ -14553,7 +15543,6 @@ ${problemText}
 						}
 					}, 150);
 				};
-
 				const observer = new MutationObserver((mutations) => {
 					for (const m of mutations) {
 						if (m.type === "childList" && m.addedNodes.length) {
@@ -14562,8 +15551,7 @@ ${problemText}
 						}
 					}
 				});
-				observer.observe(document.body, { childList: true, subtree: true });
-
+				if (document.body) observer.observe(document.body, { childList: true, subtree: true });
 				window.__amlRecordTestcaseBgCleanup = () => {
 					disposed = true;
 					observer.disconnect();
@@ -14573,7 +15561,6 @@ ${problemText}
 					restoreContent();
 					window.__amlRecordTestcaseBgCleanup = null;
 				};
-
 				images = readCache();
 				if (images) {
 					scheduleApply();
@@ -14655,16 +15642,16 @@ ${problemText}
 					{
 						name: "jsDmirror",
 						versionUrl:
-							"https://fastly.jsdelivr.net/gh/Snow-Domain-Smart-Fox/Amazing-Luogu@refs/heads/main/versions.json",
+							"https://cdn.jsdmirror.cn/gh/Snow-Domain-Smart-Fox/Amazing-Luogu@main/versions.json",
 						downloadUrl:
-							"https://fastly.jsdelivr.net/gh/Snow-Domain-Smart-Fox/Amazing-Luogu@refs/heads/main/index.user.js",
+							"https://cdn.jsdmirror.cn/gh/Snow-Domain-Smart-Fox/Amazing-Luogu@main/index.user.js",
 					},
 					{
 						name: "jsDelivr",
 						versionUrl:
-							"https://fastly.jsdelivr.net/gh/Snow-Domain-Smart-Fox/Amazing-Luogu@refs/heads/main/versions.json",
+							"https://fastly.jsdelivr.net/gh/Snow-Domain-Smart-Fox/Amazing-Luogu@main/versions.json",
 						downloadUrl:
-							"https://fastly.jsdelivr.net/gh/Snow-Domain-Smart-Fox/Amazing-Luogu@refs/heads/main/index.user.js",
+							"https://fastly.jsdelivr.net/gh/Snow-Domain-Smart-Fox/Amazing-Luogu@main/index.user.js",
 					},
 					{
 						name: "Github Raw",
@@ -15143,7 +16130,25 @@ ${problemText}
 			}
 		})(jQuery);
 	}
+	if (
+		!window.__amlSaveNativeRendered &&
+		!window.__amlSaveNativePriorityAttempted &&
+		GM_getValue("amlSaveStationInline", true)
+	) {
+		const pastePath = location.pathname.match(/^\/paste\/([A-Za-z0-9]+)\/?$/);
+		if (pastePath) {
+			await new Promise((resolve) => setTimeout(resolve, 3000));
+			const app = document.getElementById("app");
+			const rendered =
+				app && app.querySelector(".lfe-marked, .lfe-marked-wrap, .markdown-body");
+			const textLength = ((app && app.textContent) || "").replace(/\s+/g, "").length;
+			if (!rendered && textLength < 40) {
+				window.__amlSavePasteMatch = pastePath[1];
+			}
+		}
+	}
 	main();
+	if (window.__amlSaveNativePending) return;
 	(function initAMLTheme() {
 		GM_addStyle(`
 			.aml-select {
@@ -15467,6 +16472,7 @@ ${problemText}
 				return p === "/" || p === "";
 			};
 			const mode = GM_getValue("amlDarkMode", "auto");
+			if (!document.documentElement) return;
 			const luoguTheme = document.documentElement.getAttribute("data-lcolor-theme");
 			const isDark = !isHomePage() && (mode === "dark" || (mode === "auto" && luoguTheme === "dark"));
 			const wasDark = document.documentElement.classList.contains("al-dark");
@@ -15481,7 +16487,7 @@ ${problemText}
 		new MutationObserver(() => {
 			clearTimeout(themeDebounce);
 			themeDebounce = setTimeout(apply, 100);
-		}).observe(document.documentElement, { attributes: true, attributeFilter: ["data-lcolor-theme"] });
+		}).observe(document.documentElement || document, { attributes: true, attributeFilter: ["data-lcolor-theme"] });
 		let lastPath = window.location.pathname;
 		setInterval(() => {
 			if (window.location.pathname !== lastPath) {
