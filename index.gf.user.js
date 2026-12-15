@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Amazing Luogu
 // @namespace    https://zym2013.dpdns.org/
-// @version      1.6.7
+// @version      1.6.8
 // @description  Amazing Luogu with Chat Markdown, Problem Colors, Cover Removal, Problem Jumper, and More!
 // @tag          洛谷,Luogu,洛谷美化,LuoguBeautification
 // @author       zhangyimin12345&yangrenrui&BaiMi_Not_Stupid
@@ -2657,6 +2657,10 @@ async function all() {
 									resolve({
 										user: sourceContext.user || null,
 										theme: JSON.parse(themeElement.textContent),
+										lcolorTheme:
+											sourceDocument.documentElement.getAttribute(
+												"data-lcolor-theme",
+											) || "",
 										csrfToken:
 											sourceDocument.querySelector('meta[name="csrf-token"]')
 												?.content || "",
@@ -2802,11 +2806,21 @@ async function all() {
 						/</g,
 						"\\u003c",
 					);
+					const savedMode = GM_getValue("amlDarkMode", "auto");
+					const sourceTheme = String(environment.lcolorTheme || "");
+					const themeAttr =
+						savedMode === "dark" ||
+						(savedMode !== "light" &&
+							(sourceTheme
+								? sourceTheme === "dark"
+								: window.matchMedia("(prefers-color-scheme: dark)").matches))
+							? "dark"
+							: "light";
 					window.__amlSaveNativePending = false;
 					window.__amlSaveNativeRendered = true;
 					document.open();
 					document.write(`<!DOCTYPE html>
-<html lang="zh-CN" class="no-js">
+<html lang="zh-CN" class="no-js" data-lcolor-theme="${themeAttr}">
 <head>
 	<meta charset="utf-8">
 	<meta http-equiv="X-UA-Compatible" content="IE=edge">
@@ -2828,7 +2842,28 @@ async function all() {
 </body>
 </html>`);
 					document.close();
-					setTimeout(() => all(), 3000);
+					const themeGuard = new MutationObserver(() => {
+						const root = document.documentElement;
+						if (root && root.getAttribute("data-lcolor-theme") !== themeAttr) {
+							root.setAttribute("data-lcolor-theme", themeAttr);
+						}
+					});
+					if (document.documentElement) {
+						themeGuard.observe(document.documentElement, {
+							attributes: true,
+							attributeFilter: ["data-lcolor-theme"],
+						});
+					}
+					setTimeout(() => {
+						const root = document.documentElement;
+						if (root && root.getAttribute("data-lcolor-theme") !== themeAttr) {
+							root.setAttribute("data-lcolor-theme", themeAttr);
+						}
+						if (typeof unsafeWindow.__amlApplyTheme === "function") {
+							unsafeWindow.__amlApplyTheme();
+						}
+						all();
+					}, 3000);
 				};
 				const loadArticle = async () => {
 					showLoading();
