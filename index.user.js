@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Amazing Luogu
 // @namespace    https://zym2013.dpdns.org/
-// @version      1.6.8
+// @version      1.6.9
 // @description  Amazing Luogu with Chat Markdown, Problem Colors, Cover Removal, Problem Jumper, and More!
 // @tag          洛谷,Luogu,洛谷美化,LuoguBeautification
 // @author       zhangyimin12345&yangrenrui&BaiMi_Not_Stupid
@@ -13370,7 +13370,7 @@ ${problemText}
 			if (currentAMLSettings.saveStationInline) {
 				try {
 					const AML_SAVE_API = "https://api.luogu.me";
-					const AML_SAVE_TIMEOUT = 10000;
+					const AML_SAVE_TIMEOUT = 90000;
 					const AML_SAVE_POLL_MS = 2500;
 					const amlSaveApi = (path, init) =>
 						new Promise((resolve, reject) => {
