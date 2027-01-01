@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Amazing Luogu
 // @namespace    https://zym2013.dpdns.org/
-// @version      1.6.9
+// @version      1.7.0
 // @description  Amazing Luogu with Chat Markdown, Problem Colors, Cover Removal, Problem Jumper, and More!
 // @tag          洛谷,Luogu,洛谷美化,LuoguBeautification
 // @author       zhangyimin12345&yangrenrui&BaiMi_Not_Stupid
@@ -2878,9 +2878,10 @@ async function all() {
 							console.debug("[AML SaveNative] sessionStorage unavailable", error);
 						}
 						let triggerError = null;
-						if (Date.now() - lastTriggered >= 10 * 60 * 1000) {
-							try {
-								await apiRequest(
+							let workflowId = null;
+							if (Date.now() - lastTriggered >= 10 * 60 * 1000) {
+								try {
+									const created = await apiRequest(
 									"/workflow/create/template/" +
 									`${saveNativeKind}-save-pipeline`,
 									{
@@ -2889,6 +2890,9 @@ async function all() {
 										body: JSON.stringify({ targetId: articleId }),
 									},
 								);
+								if (created && created.data && created.data.workflowId) {
+									workflowId = created.data.workflowId;
+								}
 								try {
 									sessionStorage.setItem(triggerKey, String(Date.now()));
 								} catch (error) {
@@ -2898,7 +2902,8 @@ async function all() {
 								triggerError = error;
 							}
 						}
-						const deadline = Date.now() + 10000;
+						const deadline = Date.now() + 90000;
+						let taskCheckedAt = 0;
 						while (Date.now() < deadline) {
 							await new Promise((resolve) => setTimeout(resolve, 2500));
 							try {
@@ -2907,9 +2912,26 @@ async function all() {
 								console.debug("[AML SaveNative] saved article not ready", error);
 							}
 							if (data) break;
+							if (workflowId && Date.now() - taskCheckedAt >= 10000) {
+								taskCheckedAt = Date.now();
+								try {
+									const status = await apiRequest(
+										`/workflow/query/${encodeURIComponent(workflowId)}`,
+									);
+									const failedTasks = ((status && status.data && status.data.tasks) || []).filter((task) => task && task.status === "failed");
+									if (failedTasks.length || (status && status.data && status.data.status === "failed")) {
+										const names = failedTasks.map((task) => `${task.taskName}（${task.info || "未知原因"}）`).join("、");
+										throw new Error(`保存站任务失败：${names || "未知任务"}，请稍后重试`);
+									}
+								} catch (error) {
+									if (error && typeof error.message === "string" && error.message.indexOf("保存站任务失败") === 0) {
+										throw error;
+									}
+								}
+							}
 						}
 						if (!data) {
-							throw triggerError || new Error("保存站抓取超时，请稍后重试");
+							throw triggerError || new Error("保存站抓取超时，请稍后在保存站查看或重试");
 						}
 					}
 					renderNativeArticle(data, await environmentPromise);
@@ -8417,6 +8439,50 @@ async function all() {
 								);
 							},
 						},
+						{
+							name: "problem_detail",
+							match: (path) => /^\/problem\/[A-Za-z0-9_]+$/.test(path),
+							getContent: async () => {
+								const json = JSON.parse(
+									document.getElementById("lentille-context").innerHTML,
+								);
+								const p = json.data?.problem;
+								const c = p?.content;
+								if (
+									!p ||
+									!c ||
+									typeof c.description !== "string" ||
+									!c.description.trim()
+								) {
+									throw new Error("未找到题目内容或格式不正确");
+								}
+								const parts = [];
+								if (c.background && c.background.trim()) {
+									parts.push(`## 题目背景\n\n${c.background}`);
+								}
+								parts.push(`## 题目描述\n\n${c.description}`);
+								if (c.formatI && c.formatI.trim()) {
+									parts.push(`## 输入格式\n\n${c.formatI}`);
+								}
+								if (c.formatO && c.formatO.trim()) {
+									parts.push(`## 输出格式\n\n${c.formatO}`);
+								}
+								(p.samples || []).forEach((s, i) => {
+									if (!Array.isArray(s)) return;
+									if (typeof s[0] === "string" && s[0].trim()) {
+										parts.push(`## 输入样例 ${i + 1}\n\n\`\`\`\n${s[0]}\n\`\`\``);
+									}
+									if (typeof s[1] === "string" && s[1].trim()) {
+										parts.push(`## 输出样例 ${i + 1}\n\n\`\`\`\n${s[1]}\n\`\`\``);
+									}
+								});
+								if (c.hint && c.hint.trim()) {
+									parts.push(`## 提示\n\n${c.hint}`);
+								}
+								const title = (c.name || p.name || p.pid || "").trim();
+								return `# ${title || p.pid}\n\n${parts.join("\n\n")}`;
+							},
+						},
 					];
 					function getRoute() {
 						const path = location.pathname;
@@ -13372,6 +13438,7 @@ ${problemText}
 					const AML_SAVE_API = "https://api.luogu.me";
 					const AML_SAVE_TIMEOUT = 90000;
 					const AML_SAVE_POLL_MS = 2500;
+						const AML_SAVE_TASK_POLL_MS = 10000;
 					const amlSaveApi = (path, init) =>
 						new Promise((resolve, reject) => {
 							const url = AML_SAVE_API + path;
@@ -13428,11 +13495,11 @@ ${problemText}
 						try {
 							last = Number(sessionStorage.getItem(key)) || 0;
 						} catch (e) { }
-						if (Date.now() - last < AML_SAVE_TRIGGER_GAP) return true;
+						if (Date.now() - last < AML_SAVE_TRIGGER_GAP) return { throttled: true };
 						const pipeline =
 							t.kind === "article" ? "article-save-pipeline" : "paste-save-pipeline";
 						try {
-							await amlSaveApi(`/workflow/create/template/${pipeline}`, {
+							const json = await amlSaveApi(`/workflow/create/template/${pipeline}`, {
 								method: "POST",
 								headers: { "Content-Type": "application/json" },
 								body: JSON.stringify({ targetId: t.id }),
@@ -13440,17 +13507,18 @@ ${problemText}
 							try {
 								sessionStorage.setItem(key, String(Date.now()));
 							} catch (e) { }
-							return true;
+							return json && json.data ? json.data : null;
 						} catch (e) {
-							return false;
+							return null;
 						}
 					};
 					const amlSaveLoad = async (t, onPhase) => {
 						let data = await amlSaveFetchOnce(t);
 						if (data) return { ok: true, data };
 						onPhase("saving");
-						const triggered = await amlSaveTrigger(t);
+						const wf = await amlSaveTrigger(t);
 						const deadline = Date.now() + AML_SAVE_TIMEOUT;
+						let taskCheckedAt = 0;
 						while (Date.now() < deadline) {
 							await new Promise((r) => setTimeout(r, AML_SAVE_POLL_MS));
 							try {
@@ -13459,8 +13527,31 @@ ${problemText}
 								data = null;
 							}
 							if (data) return { ok: true, data };
+							if (wf && wf.workflowId && Date.now() - taskCheckedAt >= AML_SAVE_TASK_POLL_MS) {
+								taskCheckedAt = Date.now();
+								try {
+									const status = await amlSaveApi(
+										`/workflow/query/${encodeURIComponent(wf.workflowId)}`,
+									);
+									if (status && status.code === 200 && status.data) {
+										const failedTasks = (status.data.tasks || []).filter(
+											(task) => task && task.status === "failed",
+										);
+										if (failedTasks.length || status.data.status === "failed") {
+											const names = failedTasks
+												.map((task) => `${task.taskName}（${task.info || "未知原因"}）`)
+												.join("、");
+											return {
+												ok: false,
+												reason: "task-failed",
+												detail: names || "未知任务失败",
+											};
+										}
+									}
+								} catch (e) { }
+							}
 						}
-						return { ok: false, reason: triggered ? "timeout" : "trigger-failed" };
+						return { ok: false, reason: wf ? "timeout" : "trigger-failed" };
 					};
 					const amlSaveRender = (target, data) => {
 						const content =
@@ -13612,8 +13703,10 @@ ${problemText}
 								if (!res.ok) {
 									wrap.innerHTML = `
 										<div class="aml-save-inline-fail">
-											<div>无法从保存站获取内容（${res.reason === "timeout" ? "抓取超时" : "抓取失败"
-										}）。</div>
+											<div>${res.reason === "task-failed"
+											? `保存任务失败：${escapeHtml(res.detail || "未知任务")}，请稍后重试或前往保存站查看`
+											: `无法从保存站获取内容（${res.reason === "timeout" ? "抓取超时" : "抓取失败"}）`
+										}。</div>
 											<div class="aml-save-inline-fail-hint">${target.kind === "paste"
 											? "如果是私密剪贴板，保存站无法读取，请前往洛谷查看。"
 											: "可稍后重试，或前往保存站查看。"
